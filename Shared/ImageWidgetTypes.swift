@@ -46,7 +46,7 @@ enum WidgetCropFamilyGroup: String, Codable, Hashable {
 
 struct ImageSlotMetadata: Codable, Identifiable, Hashable {
 	let id: String
-	let displayName: String
+	var displayName: String
 	let fileName: String
 	let createdAt: Date
 	var cropSquare: CropRect?

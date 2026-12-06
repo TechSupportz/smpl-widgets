@@ -21,14 +21,16 @@ final class ImageWidgetStorage {
 	private let appGroupID = "group.com.tnitish.smpl-widgets"
 	private let rootDirectoryName = "ImageWidgetCache"
 	private let slotsKey = "com.tnitish.smpl-widgets.imageWidget.slots"
-	private let legacySingleImageFileNameKey = "com.tnitish.smpl-widgets.imageWidget.singleImageFileName"
+	private let legacySingleImageFileNameKey =
+		"com.tnitish.smpl-widgets.imageWidget.singleImageFileName"
 	private let legacyAlbumCacheKey = "com.tnitish.smpl-widgets.imageWidget.albumCache"
 	private let maxExportDimension: CGFloat = 1400
 	private let maxExportArea: CGFloat = 1_000_000
 
 	private let fileManager = FileManager.default
 	private let userDefaults: UserDefaults
-	private let logger = Logger(subsystem: "com.tnitish.smpl-widgets", category: "ImageWidgetStorage")
+	private let logger = Logger(
+		subsystem: "com.tnitish.smpl-widgets", category: "ImageWidgetStorage")
 
 	private init() {
 		self.userDefaults = UserDefaults(suiteName: appGroupID) ?? .standard
@@ -43,11 +45,6 @@ final class ImageWidgetStorage {
 		}
 
 		let validSlots = storedSlots.filter { fileURL(for: $0.fileName) != nil }
-
-		if validSlots.count != storedSlots.count {
-			_ = writeStoredSlots(validSlots)
-		}
-
 		return sortedSlots(validSlots)
 	}
 
@@ -97,7 +94,8 @@ final class ImageWidgetStorage {
 		let explicitCrop = cropFamilyGroup == .square ? slot.cropSquare : slot.cropWide
 		let cropRect =
 			explicitCrop
-			?? CropRect.defaultCrop(imageSize: pixelSize, maskAspect: cropFamilyGroup.maskAspectRatio)
+			?? CropRect.defaultCrop(
+				imageSize: pixelSize, maskAspect: cropFamilyGroup.maskAspectRatio)
 
 		let pixelCrop = CGRect(
 			x: cropRect.x * pixelSize.width,
@@ -116,10 +114,14 @@ final class ImageWidgetStorage {
 		return croppedImage.jpegData(compressionQuality: 0.92)
 	}
 
-	func updateCrop(forSlotID id: String, square: CropRect?, wide: CropRect?) {
+	func updateSlot(id: String, displayName: String, square: CropRect?, wide: CropRect?) {
 		var slots = readStoredSlots()
 		guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
 
+		let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+		if !trimmed.isEmpty {
+			slots[index].displayName = trimmed
+		}
 		slots[index].cropSquare = square
 		slots[index].cropWide = wide
 		_ = writeStoredSlots(slots)
@@ -228,7 +230,9 @@ final class ImageWidgetStorage {
 		return try? Data(contentsOf: fileURL)
 	}
 
-	private func encodedImageData(from image: UIImage, quality: CGFloat) -> (data: Data, fileExtension: String)? {
+	private func encodedImageData(
+		from image: UIImage, quality: CGFloat
+	) -> (data: Data, fileExtension: String)? {
 		guard let renderedImage = renderedImage(from: image, maxDimension: maxExportDimension),
 			let cgImage = renderedImage.cgImage
 		else {
@@ -236,9 +240,10 @@ final class ImageWidgetStorage {
 		}
 
 		let clampedQuality = min(max(quality, 0), 1)
-		let compressionOptions = [
-			kCGImageDestinationLossyCompressionQuality: clampedQuality,
-		] as CFDictionary
+		let compressionOptions =
+			[
+				kCGImageDestinationLossyCompressionQuality: clampedQuality
+			] as CFDictionary
 
 		let heicData = NSMutableData()
 		if let destination = CGImageDestinationCreateWithData(
@@ -289,9 +294,11 @@ final class ImageWidgetStorage {
 	}
 
 	private var rootDirectoryURL: URL? {
-		guard let containerURL = fileManager.containerURL(
-			forSecurityApplicationGroupIdentifier: appGroupID
-		) else {
+		guard
+			let containerURL = fileManager.containerURL(
+				forSecurityApplicationGroupIdentifier: appGroupID
+			)
+		else {
 			return nil
 		}
 
@@ -307,7 +314,8 @@ final class ImageWidgetStorage {
 					withIntermediateDirectories: true
 				)
 			} catch {
-				logger.error("Failed to create the image cache directory: \(error.localizedDescription)")
+				logger.error(
+					"Failed to create the image cache directory: \(error.localizedDescription)")
 				return nil
 			}
 		}

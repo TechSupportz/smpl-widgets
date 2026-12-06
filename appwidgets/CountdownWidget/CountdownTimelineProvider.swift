@@ -28,8 +28,15 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
 		for configuration: CountdownConfigurationIntent,
 		in context: Context
 	) async -> Timeline<CountdownEntry> {
-		let currentDate = Date()
-		let currentEntry = entry(for: configuration, at: currentDate)
+		makeTimeline(for: configuration, at: Date())
+	}
+
+	func makeTimeline(
+		for configuration: CountdownConfigurationIntent,
+		at currentDate: Date,
+		calendar: Calendar = .current
+	) -> Timeline<CountdownEntry> {
+		let currentEntry = entry(for: configuration, at: currentDate, calendar: calendar)
 
 		switch currentEntry.state {
 		case .unconfigured, .invalid(.endBeforeStart):
@@ -37,21 +44,30 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
 		case .configured(_, let remainingDays, _) where remainingDays == 0:
 			return Timeline(entries: [currentEntry], policy: .never)
 		case .invalid(.futureStartDate), .configured:
-			let nextDayEntry = entry(for: configuration, at: currentDate.startOfNextDay)
+			let startOfToday = calendar.startOfDay(for: currentDate)
+			let nextDay =
+				calendar.date(byAdding: .day, value: 1, to: startOfToday)
+				?? currentDate.startOfNextDay
+			let nextDayEntry = entry(for: configuration, at: nextDay, calendar: calendar)
 			return Timeline(entries: [currentEntry, nextDayEntry], policy: .atEnd)
 		}
 	}
 
-	private func entry(
+	func entry(
 		for configuration: CountdownConfigurationIntent,
-		at currentDate: Date
+		at currentDate: Date,
+		calendar: Calendar = .current
 	) -> CountdownEntry {
-		let startDate = configuration.resolvedStartDate(relativeTo: currentDate)
+		let startDate = configuration.resolvedStartDate(
+			relativeTo: currentDate,
+			calendar: calendar
+		)
 		let state = CountdownCalculator.state(
 			title: configuration.displayTitle,
 			startDate: startDate,
-			endDate: configuration.resolvedEndDate(),
-			currentDate: currentDate
+			endDate: configuration.resolvedEndDate(calendar: calendar),
+			currentDate: currentDate,
+			calendar: calendar
 		)
 
 		return CountdownEntry(

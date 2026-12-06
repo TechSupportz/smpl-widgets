@@ -27,7 +27,9 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 		)
 	}
 
-	func snapshot(for configuration: ImageSlotConfigurationIntent, in context: Context) async -> ImageEntry {
+	func snapshot(
+		for configuration: ImageSlotConfigurationIntent, in context: Context
+	) async -> ImageEntry {
 		if !PremiumConfiguration.isUnlocked {
 			return premiumPreviewEntry(tintImage: configuration.tintImageEnabled)
 		}
@@ -43,7 +45,9 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 		return makeEntry(for: configuration, at: .now, family: context.family)
 	}
 
-	func timeline(for configuration: ImageSlotConfigurationIntent, in context: Context) async -> Timeline<ImageEntry> {
+	func timeline(
+		for configuration: ImageSlotConfigurationIntent, in context: Context
+	) async -> Timeline<ImageEntry> {
 		if !PremiumConfiguration.isUnlocked {
 			let entry = premiumPreviewEntry(tintImage: configuration.tintImageEnabled)
 			return Timeline(entries: [entry], policy: .never)
@@ -53,7 +57,9 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 		return Timeline(entries: [entry], policy: .never)
 	}
 
-	private func makeEntry(for configuration: ImageSlotConfigurationIntent, at date: Date, family: WidgetFamily?) -> ImageEntry {
+	private func makeEntry(
+		for configuration: ImageSlotConfigurationIntent, at date: Date, family: WidgetFamily?
+	) -> ImageEntry {
 		let hasSavedImages = !storage.allSlots.isEmpty
 		let imageData = configuration.imageSlot.flatMap { slot -> Data? in
 			guard let family else {
@@ -71,12 +77,14 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 			return storage.imageData(forSlotID: slot.id, cropFamilyGroup: group)
 		}
 
+		let storedSlot = configuration.imageSlot.flatMap { storage.slot(for: $0.id) }
+
 		return ImageEntry(
 			date: date,
 			imageData: imageData,
 			hasSavedImages: hasSavedImages,
 			tintImage: configuration.tintImageEnabled,
-			displayName: configuration.imageSlot?.displayName
+			displayName: storedSlot?.displayName ?? configuration.imageSlot?.displayName
 		)
 	}
 

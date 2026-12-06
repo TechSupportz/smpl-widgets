@@ -60,17 +60,21 @@ struct PremiumUnlockSection: View {
 	}
 }
 
-struct PremiumGatedSection<Content: View>: View {
+struct PremiumGatedSection<Content: View, Header: View, Footer: View>: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
 
-	let title: String
-	let footer: String?
 	@ViewBuilder var content: Content
+	@ViewBuilder var header: Header
+	@ViewBuilder var footer: Footer
 
-	init(_ title: String, footer: String? = nil, @ViewBuilder content: () -> Content) {
-		self.title = title
-		self.footer = footer
+	init(
+		@ViewBuilder content: () -> Content,
+		@ViewBuilder header: () -> Header,
+		@ViewBuilder footer: () -> Footer
+	) {
 		self.content = content()
+		self.header = header()
+		self.footer = footer()
 	}
 
 	var body: some View {
@@ -78,13 +82,17 @@ struct PremiumGatedSection<Content: View>: View {
 			Section {
 				content
 			} header: {
-				Text(title)
+				header
 			} footer: {
-				if let footer {
-					Text(footer)
-				}
+				footer
 			}
 		}
+	}
+}
+
+extension PremiumGatedSection where Header == EmptyView, Footer == EmptyView {
+	init(@ViewBuilder content: () -> Content) {
+		self.init(content: content, header: { EmptyView() }, footer: { EmptyView() })
 	}
 }
 
@@ -205,7 +213,7 @@ private struct StatusMessageBanner: View {
 
 	#Preview("Unlocked") {
 		Form {
-			PremiumGatedSection("Weather", footer: "Footer") {
+			PremiumGatedSection {
 				Text("Location")
 			}
 		}

@@ -28,12 +28,13 @@ struct ContentView: View {
 	@State private var imageSlots: [ImageSlotMetadata] = ImageWidgetStorage.shared.allSlots
 	@State private var refreshCount = 0
 	@State private var imageImportError: ImageImportError?
-	@State private var navigationPath: [ContentRoute] = []
+	@State private var isHeaderHidden = false
+	@State private var path: [WidgetSettingsPage] = []
 
 	private let logger = Logger(subsystem: "com.tnitish.smpl-widgets", category: "ContentView")
 	static let weatherSectionID = "weatherSettings"
 	static let eventsSectionID = "eventsSettings"
-	private let imageWidgetSettingsSectionID = "imageWidgetSettings"
+	static let imageWidgetSettingsSectionID = "imageWidgetSettings"
 	private let premiumAccessSectionID = PremiumConfiguration.paywallSectionID
 	private let privacyPolicyURL = URL(string: "https://smpl.tnitish.com/privacy-policy/")!
 	private let supportURL = URL(string: "https://smpl.tnitish.com/support/")!
@@ -43,14 +44,18 @@ struct ContentView: View {
 	}
 
 	var body: some View {
-		NavigationStack(path: $navigationPath) {
+		NavigationStack(path: $path) {
 			ScrollViewReader { proxy in
 				Form {
 					Section {
-						NavigationLink(value: ContentRoute.addWidgetGuide) {
-							Label("Add a Widget", systemImage: "plus.square.on.square")
-						}
+					} header: {
+						AppHeader()
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.foregroundStyle(.primary)
+							.textCase(nil)
 					}
+					.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+					.listSectionSpacing(20)
 
 					if !purchaseManager.isPremiumUnlocked {
 						PremiumUnlockSection()
@@ -58,37 +63,42 @@ struct ContentView: View {
 					}
 
 					appearanceSection
-					weatherSection
-						.id(Self.weatherSectionID)
-					eventsSection
-						.id(Self.eventsSectionID)
-
-					ImageWidgetSettingsSection(
-						isSaving: imageWidgetPhotoService.isSavingSlot,
-						slots: imageSlots,
-						selectedImageSlotItem: $selectedImageSlotItem,
-						onDeleteSlot: deleteImageSlot,
-						onCropSaved: refreshImageSlots
-					)
-					.id(imageWidgetSettingsSectionID)
+					widgetsSection
 
 					AppInformationSection(
 						privacyPolicyURL: privacyPolicyURL,
 						supportURL: supportURL
 					)
 				}
-				.navigationTitle("smpl.widgets")
-				.navigationDestination(for: ContentRoute.self) { route in
-					switch route {
-					case .addWidgetGuide:
-						AddWidgetGuideView()
-					}
+				.contentMargins(.top, 0, for: .scrollContent)
+				.navigationBarTitleDisplayMode(.inline)
+				.onScrollGeometryChange(for: Bool.self) { geometry in
+					geometry.contentOffset.y + geometry.contentInsets.top > 44
+				} action: { _, isHidden in
+					isHeaderHidden = isHidden
 				}
 				.toolbar {
-					ToolbarItem(placement: .topBarTrailing) {
-						Button("Refresh Widgets", systemImage: "arrow.clockwise", action: reloadWidgets)
-							.sensoryFeedback(.success, trigger: refreshCount)
+					ToolbarItem(placement: .principal) {
+						Text("smpl.widgets")
+							.font(.headline)
+							.opacity(isHeaderHidden ? 1 : 0)
+							.animation(
+								reduceMotion ? nil : .smooth(duration: 0.2),
+								value: isHeaderHidden
+							)
+							.accessibilityHidden(!isHeaderHidden)
 					}
+					ToolbarItem(placement: .topBarTrailing) {
+						Button(
+							"Refresh Widgets",
+							systemImage: "arrow.clockwise",
+							action: reloadWidgets
+						)
+						.sensoryFeedback(.success, trigger: refreshCount)
+					}
+				}
+				.navigationDestination(for: WidgetSettingsPage.self) { page in
+					destination(for: page)
 				}
 				.refreshable {
 					await purchaseManager.refresh()
@@ -108,7 +118,10 @@ struct ContentView: View {
 				.onChange(of: deepLinkTarget) {
 					scrollToDeepLinkTarget(using: proxy)
 				}
-				.onChange(of: purchaseManager.isPremiumUnlocked) {
+				.onChange(of: purchaseManager.isPremiumUnlocked) { _, isUnlocked in
+					if !isUnlocked {
+						path = []
+					}
 					scrollToDeepLinkTarget(using: proxy)
 				}
 				.onChange(of: sharedSettings.widgetColorScheme) {
@@ -119,27 +132,27 @@ struct ContentView: View {
 						WidgetCenter.shared.reloadAllTimelines()
 					}
 				#endif
-				.onChange(of: selectedImageSlotItem) { _, newValue in
-					guard let newValue else { return }
-					Task { await saveSelectedImageSlot(from: newValue) }
-				}
-				.alert(
-					"Couldn't Add Photo",
-					isPresented: Binding(
-						get: { imageImportError != nil },
-						set: { isPresented in
-							if !isPresented {
-								imageImportError = nil
-							}
-						}
-					),
-					presenting: imageImportError
-				) { _ in
-					Button("OK", role: .cancel) {}
-				} message: { error in
-					Text(error.message)
-				}
 			}
+		}
+		.onChange(of: selectedImageSlotItem) { _, newValue in
+			guard let newValue else { return }
+			Task { await saveSelectedImageSlot(from: newValue) }
+		}
+		.alert(
+			"Couldn't Add Photo",
+			isPresented: Binding(
+				get: { imageImportError != nil },
+				set: { isPresented in
+					if !isPresented {
+						imageImportError = nil
+					}
+				}
+			),
+			presenting: imageImportError
+		) { _ in
+			Button("OK", role: .cancel) {}
+		} message: { error in
+			Text(error.message)
 		}
 	}
 
@@ -153,49 +166,140 @@ struct ContentView: View {
 						.tag(scheme)
 				}
 			} label: {
-				Label("Appearance", systemImage: "circle.lefthalf.filled")
+				Label {
+					Text("Appearance")
+				} icon: {
+					RowIconBadge(systemImage: "circle.lefthalf.filled", color: .gray)
+				}
 			}
 			.pickerStyle(.menu)
+			.tint(.secondary)
 			.sensoryFeedback(.selection, trigger: sharedSettings.widgetColorScheme)
 
 			#if DEBUG
 				Toggle(isOn: $sharedSettings.isMockDataEnabled) {
-					Label("Mock Data", systemImage: "hammer")
+					Label {
+						Text("Mock Data")
+					} icon: {
+						RowIconBadge(systemImage: "hammer.fill", color: .orange)
+					}
 				}
 			#endif
+		}
+	}
+
+	// MARK: - Widgets
+
+	private var widgetsSection: some View {
+		Section {
+			ForEach(WidgetSettingsPage.allCases) { page in
+				widgetRow(page)
+			}
 		} header: {
 			Text("Widgets")
 		} footer: {
-			Text(sharedSettings.widgetColorScheme.description)
+			Text(
+				purchaseManager.isPremiumUnlocked
+					? "Other widgets are set up from the widget itself. Touch and hold it, then tap Edit Widget."
+					: "Included when you unlock all widgets."
+			)
+		}
+	}
+
+	@ViewBuilder
+	private func widgetRow(_ page: WidgetSettingsPage) -> some View {
+		if purchaseManager.isPremiumUnlocked {
+			NavigationLink(value: page) {
+				if let status = trailingStatus(for: page) {
+					LabeledContent {
+						Text(status)
+					} label: {
+						Label {
+							Text(page.title)
+						} icon: {
+							RowIconBadge(systemImage: page.systemImage, color: page.iconColor)
+						}
+					}
+				} else {
+					Label {
+						Text(page.title)
+					} icon: {
+						RowIconBadge(systemImage: page.systemImage, color: page.iconColor)
+					}
+				}
+			}
+		} else {
+			LabeledContent {
+				Image(systemName: "lock.fill")
+					.font(.footnote)
+					.foregroundStyle(.tertiary)
+			} label: {
+				Label {
+					Text(page.title)
+				} icon: {
+					RowIconBadge(systemImage: page.systemImage, color: page.iconColor)
+				}
+				.opacity(0.45)
+			}
+			.disabled(true)
+			.accessibilityElement(children: .combine)
+			.accessibilityValue("Locked")
+		}
+	}
+
+	private func trailingStatus(for page: WidgetSettingsPage) -> String? {
+		switch page {
+		case .weather:
+			return isLocationAuthorized ? nil : "Off"
+		case .events:
+			return calendarService.isAuthorized ? nil : "Off"
+		case .image:
+			return nil
+		}
+	}
+
+	@ViewBuilder
+	private func destination(for page: WidgetSettingsPage) -> some View {
+		switch page {
+		case .weather:
+			weatherPage
+		case .events:
+			eventsPage
+		case .image:
+			imagePage
 		}
 	}
 
 	// MARK: - Weather
 
-	private var weatherSection: some View {
-		PremiumGatedSection("Weather", footer: locationFooterText) {
-			LabeledContent {
-				Text(locationStatusText)
-			} label: {
-				Label {
-					Text("Location")
-				} icon: {
-					Image(systemName: locationStatusIcon)
-						.foregroundStyle(locationStatusColor)
-						.accessibilityHidden(true)
-				}
-			}
-
-			if !isLocationAuthorized {
-				Button(isLocationDeniedOrRestricted ? "Open Settings" : "Allow Location Access") {
-					if isLocationDeniedOrRestricted {
-						openSettings()
-					} else {
-						locationService.requestPermission()
-					}
-				}
+	private var weatherPage: some View {
+		WidgetPageForm(page: .weather) {
+			Section {
+				PermissionRow(
+					title: "Location",
+					systemImage: "location",
+					isOn: isLocationAuthorized,
+					value: locationStatusText,
+					action: locationAction
+				)
+			} header: {
+				Text("Permissions")
+			} footer: {
+				Text("Your location is only used to get the weather.")
 			}
 		}
+	}
+
+	private var locationAction: (() -> Void)? {
+		if isLocationAuthorized {
+			return nil
+		}
+
+		if isLocationDeniedOrRestricted {
+			return openSettings
+		}
+
+		return { locationService.requestPermission() }
 	}
 
 	private var isLocationAuthorized: Bool {
@@ -208,117 +312,78 @@ struct ContentView: View {
 			|| locationService.authorizationStatus == .restricted
 	}
 
-	private var locationStatusIcon: String {
-		switch locationService.authorizationStatus {
-		case .authorizedWhenInUse, .authorizedAlways:
-			return "location.fill"
-		case .denied, .restricted:
-			return "location.slash.fill"
-		default:
-			return "location"
-		}
-	}
-
-	private var locationStatusColor: Color {
-		switch locationService.authorizationStatus {
-		case .authorizedWhenInUse, .authorizedAlways:
-			return .blue
-		case .denied, .restricted:
-			return .red
-		default:
-			return .secondary
-		}
-	}
-
 	private var locationStatusText: String {
 		switch locationService.authorizationStatus {
 		case .authorizedWhenInUse, .authorizedAlways:
 			return "On"
-		case .denied:
-			return "Off"
-		case .restricted:
-			return "Restricted"
+		case .denied, .restricted:
+			return "Open Settings"
 		default:
-			return "Not Set"
+			return "Allow"
 		}
-	}
-
-	private var locationFooterText: String {
-		guard isLocationAuthorized else {
-			return "The Weather widget uses your location to show the local forecast."
-		}
-
-		guard let cachedLocation = sharedSettings.lastKnownLocation else {
-			return "The Weather widget will update once your location is available."
-		}
-
-		let updated = cachedLocation.timestamp.formatted(.relative(presentation: .named))
-		return "The Weather widget last updated your location \(updated)."
 	}
 
 	// MARK: - Events
 
-	private var eventsSection: some View {
-		PremiumGatedSection("Events", footer: calendarFooterText) {
-			LabeledContent {
-				Text(calendarStatusText)
-			} label: {
-				Label {
-					Text("Calendars")
-				} icon: {
-					Image(systemName: calendarService.authorizationStatus.iconName)
-						.foregroundStyle(calendarService.authorizationStatus.iconColor)
-						.accessibilityHidden(true)
+	private var eventsPage: some View {
+		WidgetPageForm(page: .events) {
+			Section {
+				PermissionRow(
+					title: "Calendars",
+					systemImage: "calendar",
+					isOn: calendarService.isAuthorized,
+					value: calendarStatusText,
+					action: calendarAction
+				)
+			} header: {
+				Text("Permissions")
+			} footer: {
+				if !calendarService.isAuthorized {
+					Text("Calendar access is only used to show your events in the widget.")
 				}
 			}
 
 			if calendarService.isAuthorized {
-				ForEach(calendarService.calendars) { calendar in
-					calendarToggle(calendar)
-				}
+				Section {
+					ForEach(calendarService.calendars) { calendar in
+						calendarToggle(calendar)
+					}
 
-				if sharedSettings.defaultEventCalendarIDs != nil {
-					Button("Use All Calendars") {
-						useAllEventCalendarsByDefault()
+					if sharedSettings.defaultEventCalendarIDs != nil {
+						Button("Use All Calendars") {
+							useAllEventCalendarsByDefault()
+						}
 					}
-				}
-			} else {
-				Button(calendarService.isDenied ? "Open Settings" : "Allow Calendar Access") {
-					if calendarService.isDenied {
-						openSettings()
-					} else {
-						calendarService.requestPermission()
-					}
+				} header: {
+					Text("Show in Events Widget")
+				} footer: {
+					Text("When all calendars are on, new calendars are included automatically.")
 				}
 			}
 		}
+	}
+
+	private var calendarAction: (() -> Void)? {
+		if calendarService.isAuthorized {
+			return nil
+		}
+
+		if calendarService.isDenied {
+			return openSettings
+		}
+
+		return { calendarService.requestPermission() }
 	}
 
 	private var calendarStatusText: String {
 		switch calendarService.authorizationStatus {
 		case .fullAccess:
 			return "On"
-		case .denied:
-			return "Off"
-		case .restricted:
-			return "Restricted"
-		case .writeOnly:
-			return "Add Only"
+		case .denied, .restricted:
+			return "Open Settings"
 		default:
-			return "Not Set"
+			return "Allow"
 		}
-	}
-
-	private var calendarFooterText: String {
-		guard calendarService.isAuthorized else {
-			return "The Events widget shows upcoming events. Calendar data stays on this device."
-		}
-
-		if calendarService.calendars.isEmpty {
-			return "No calendars found on this device."
-		}
-
-		return "Events widgets show events from the selected calendars unless a widget picks its own."
 	}
 
 	private func calendarToggle(_ calendar: CalendarSelectionOption) -> some View {
@@ -378,6 +443,19 @@ struct ContentView: View {
 
 	// MARK: - Image
 
+	private var imagePage: some View {
+		WidgetPageForm(page: .image) {
+			ImageWidgetSettingsSection(
+				isSaving: imageWidgetPhotoService.isSavingSlot,
+				slots: imageSlots,
+				selectedImageSlotItem: $selectedImageSlotItem,
+				onDeleteSlot: deleteImageSlot,
+				onCropSaved: refreshImageSlots
+			)
+		}
+		.animation(reduceMotion ? nil : .smooth, value: imageSlots)
+	}
+
 	private func saveSelectedImageSlot(from item: PhotosPickerItem) async {
 		defer {
 			selectedImageSlotItem = nil
@@ -431,27 +509,257 @@ struct ContentView: View {
 			return
 		}
 
-		let scrollTarget =
-			purchaseManager.isPremiumUnlocked || target == premiumAccessSectionID
-			? target : premiumAccessSectionID
-		let needsPop = !navigationPath.isEmpty
-		navigationPath.removeAll()
-
-		Task { @MainActor in
-			try? await Task.sleep(for: .milliseconds(needsPop ? 450 : 100))
-			withAnimation(reduceMotion ? nil : .smooth) {
-				proxy.scrollTo(scrollTarget, anchor: .top)
+		if let page = WidgetSettingsPage(sectionID: target) {
+			guard purchaseManager.isPremiumUnlocked else {
+				scrollToSection(premiumAccessSectionID, using: proxy, clearTarget: false)
+				return
 			}
 
-			if deepLinkTarget == target {
+			path = [page]
+			deepLinkTarget = nil
+			return
+		}
+
+		if target == premiumAccessSectionID, purchaseManager.isPremiumUnlocked {
+			deepLinkTarget = nil
+			return
+		}
+
+		scrollToSection(target, using: proxy, clearTarget: true)
+	}
+
+	private func scrollToSection(
+		_ sectionID: String,
+		using proxy: ScrollViewProxy,
+		clearTarget: Bool
+	) {
+		let originalTarget = deepLinkTarget
+		path = []
+		Task { @MainActor in
+			try? await Task.sleep(for: .milliseconds(100))
+			withAnimation(reduceMotion ? nil : .smooth) {
+				proxy.scrollTo(sectionID, anchor: .top)
+			}
+
+			if clearTarget, deepLinkTarget == originalTarget {
 				deepLinkTarget = nil
 			}
 		}
 	}
 }
 
-private enum ContentRoute: Hashable {
-	case addWidgetGuide
+private struct AppHeader: View {
+	@ScaledMetric(relativeTo: .largeTitle) private var glyphSize = 25
+
+	var body: some View {
+		HStack(alignment: .firstTextBaseline, spacing: 8) {
+			Image("IconGlyph")
+				.resizable()
+				.scaledToFit()
+				.frame(width: glyphSize, height: glyphSize)
+				.accessibilityHidden(true)
+
+			Text("smpl.widgets")
+				.font(.largeTitle.weight(.black).italic())
+		}
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isHeader)
+	}
+}
+
+// MARK: - Widget Pages
+
+private enum WidgetSettingsPage: String, CaseIterable, Identifiable, Hashable {
+	case weather
+	case events
+	case image
+
+	var id: Self { self }
+
+	init?(sectionID: String) {
+		switch sectionID {
+		case ContentView.weatherSectionID:
+			self = .weather
+		case ContentView.eventsSectionID:
+			self = .events
+		case ContentView.imageWidgetSettingsSectionID:
+			self = .image
+		default:
+			return nil
+		}
+	}
+
+	var title: LocalizedStringKey {
+		switch self {
+		case .weather:
+			"Weather"
+		case .events:
+			"Events"
+		case .image:
+			"Image"
+		}
+	}
+
+	var summary: LocalizedStringKey {
+		switch self {
+		case .weather:
+			"Shows the current weather and temperature where you are."
+		case .events:
+			"Shows today's events and what's coming up, from the calendars you choose."
+		case .image:
+			"Shows one of the photos you've saved here on your Home Screen."
+		}
+	}
+
+	var systemImage: String {
+		switch self {
+		case .weather:
+			"cloud.sun.fill"
+		case .events:
+			"calendar.day.timeline.left"
+		case .image:
+			"photo.fill"
+		}
+	}
+
+	var iconColor: Color {
+		switch self {
+		case .weather:
+			.cyan
+		case .events:
+			.red
+		case .image:
+			.purple
+		}
+	}
+}
+
+private struct WidgetPageForm<Content: View>: View {
+	let page: WidgetSettingsPage
+	@ViewBuilder var content: Content
+
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var isHeroHidden = false
+
+	var body: some View {
+		Form {
+			Section {
+				WidgetPageHero(page: page)
+			}
+
+			content
+		}
+		.navigationTitle(page.title)
+		.navigationBarTitleDisplayMode(.inline)
+		.onScrollGeometryChange(for: Bool.self) { geometry in
+			geometry.contentOffset.y + geometry.contentInsets.top > 90
+		} action: { _, isHidden in
+			isHeroHidden = isHidden
+		}
+		.toolbar {
+			ToolbarItem(placement: .principal) {
+				Text(page.title)
+					.font(.headline)
+					.opacity(isHeroHidden ? 1 : 0)
+					.animation(reduceMotion ? nil : .smooth(duration: 0.2), value: isHeroHidden)
+					.accessibilityHidden(!isHeroHidden)
+			}
+		}
+	}
+}
+
+private struct SettingsIconBadge: View {
+	let systemImage: String
+	let color: Color
+	let size: CGFloat
+
+	var body: some View {
+		Image(systemName: systemImage)
+			.font(.system(size: size * 0.46, weight: .medium))
+			.foregroundStyle(.white)
+			.frame(width: size, height: size)
+			.background(
+				color.gradient,
+				in: .rect(cornerRadius: size * 0.225, style: .continuous)
+			)
+			.accessibilityHidden(true)
+	}
+}
+
+private struct RowIconBadge: View {
+	let systemImage: String
+	let color: Color
+
+	@ScaledMetric(relativeTo: .body) private var size = 29
+
+	var body: some View {
+		SettingsIconBadge(systemImage: systemImage, color: color, size: size)
+	}
+}
+
+private struct WidgetPageHero: View {
+	let page: WidgetSettingsPage
+
+	@ScaledMetric(relativeTo: .title2) private var tileSize = 56
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			SettingsIconBadge(
+				systemImage: page.systemImage,
+				color: page.iconColor,
+				size: tileSize
+			)
+
+			Text(page.title)
+				.font(.title2.bold())
+				.padding(.top, 14)
+
+			Text(page.summary)
+				.foregroundStyle(.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.padding(.top, 4)
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(.vertical, 8)
+		.accessibilityElement(children: .combine)
+		.accessibilityAddTraits(.isHeader)
+	}
+}
+
+// MARK: - Permissions
+
+private struct PermissionRow: View {
+	let title: LocalizedStringKey
+	let systemImage: String
+	let isOn: Bool
+	let value: String
+	let action: (() -> Void)?
+
+	var body: some View {
+		if let action {
+			Button(action: action) {
+				row(valueStyle: Color.accentColor)
+			}
+			.tint(.primary)
+		} else {
+			row(valueStyle: .secondary)
+		}
+	}
+
+	private func row(valueStyle: some ShapeStyle) -> some View {
+		LabeledContent {
+			Text(value)
+				.foregroundStyle(valueStyle)
+		} label: {
+			Label {
+				Text(title)
+			} icon: {
+				Image(systemName: systemImage)
+					.foregroundStyle(isOn ? AnyShapeStyle(.blue) : AnyShapeStyle(.secondary))
+					.accessibilityHidden(true)
+			}
+		}
+	}
 }
 
 private enum ImageImportError {
@@ -463,7 +771,7 @@ private enum ImageImportError {
 		case .unreadable:
 			return "This photo couldn't be read. Try a different one."
 		case .saveFailed:
-			return "The photo couldn't be saved. Check that your iPhone has free storage, then try again."
+			return "The photo couldn't be saved. Free up some storage and try again."
 		}
 	}
 }
@@ -500,8 +808,7 @@ private struct AppInformationSection: View {
 				Label {
 					Text("Support")
 				} icon: {
-					Image(systemName: "questionmark.circle")
-						.foregroundStyle(.blue)
+					RowIconBadge(systemImage: "questionmark.circle.fill", color: .gray)
 				}
 			}
 
@@ -509,8 +816,7 @@ private struct AppInformationSection: View {
 				Label {
 					Text("Privacy Policy")
 				} icon: {
-					Image(systemName: "hand.raised")
-						.foregroundStyle(.blue)
+					RowIconBadge(systemImage: "hand.raised.fill", color: .gray)
 				}
 			}
 
@@ -546,8 +852,6 @@ private struct AppInformationSection: View {
 					}
 				}
 			}
-		} header: {
-			Text("About")
 		} footer: {
 			Text(versionText)
 				.frame(maxWidth: .infinity)

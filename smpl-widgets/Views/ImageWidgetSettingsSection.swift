@@ -23,11 +23,7 @@ struct ImageWidgetSettingsSection: View {
 	@State private var slotPendingDeletion: ImageSlotMetadata?
 
 	var body: some View {
-		PremiumGatedSection(
-			"Image",
-			footer:
-				"Photos you add are copied into the app, so full library access isn't needed. Touch and hold the Image widget and choose Edit Widget to pick one."
-		) {
+		PremiumGatedSection {
 			ForEach(slots) { slot in
 				slotRow(slot)
 			}
@@ -42,7 +38,10 @@ struct ImageWidgetSettingsSection: View {
 				matching: .images
 			) {
 				HStack {
-					Label(isSaving ? "Adding Photo…" : "Add Photo", systemImage: "plus")
+					Label(
+						isSaving ? "Adding Photo…" : "Add Photo",
+						systemImage: "photo.badge.plus"
+					)
 					if isSaving {
 						Spacer()
 						ProgressView()
@@ -50,6 +49,14 @@ struct ImageWidgetSettingsSection: View {
 				}
 			}
 			.disabled(isSaving)
+		} header: {
+			Text("Photos")
+		} footer: {
+			Text(
+				slots.isEmpty
+					? "Photos are copied into the app, so full library access isn't needed."
+					: "Tap a photo to adjust how it's cropped in the widget."
+			)
 		}
 		.sheet(item: $editingPayload) { payload in
 			ImageCropEditorView(
@@ -180,7 +187,8 @@ private struct ImageSlotThumbnail: View {
 			}
 
 			return UIImage(cgImage: cgImage)
-		}.value
+		}
+		.value
 	}
 }
 

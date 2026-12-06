@@ -12,7 +12,7 @@ enum PremiumConfiguration {
 
 	static let paywallTitle = "Unlock all widgets"
 	static let paywallSubtitle =
-		"Calendar, Countdown and the Control Centre date are free. One purchase unlocks the rest, forever."
+		"Calendar and Countdown are free. One purchase unlocks the rest."
 
 	static let widgetOverlayTitle = "Unlock all widgets"
 	static let restorePurchasesTitle = "Restore Purchase"
@@ -23,14 +23,15 @@ enum PremiumConfiguration {
 	static let purchaseFailedMessage = "Couldn't confirm your purchase. Try Restore Purchase."
 	static let networkErrorMessage = "Check your internet connection and try again."
 	static let restoreFailedMessage = "Couldn't restore your purchase. Try again."
-	static let verificationFailedMessage = "Purchase verification failed. Contact support if this persists."
+	static let verificationFailedMessage =
+		"Purchase verification failed. Contact support if this persists."
 
 	static let paywallSectionID = "premiumAccess"
 	static let paywallURL = URL(string: "smplwidgets://premium")!
 
 	static let premiumFeatures: [PremiumFeature] = [
 		PremiumFeature(name: "Month Calendar", systemImage: "calendar"),
-		PremiumFeature(name: "Events", systemImage: "list.bullet.rectangle"),
+		PremiumFeature(name: "Events", systemImage: "calendar.day.timeline.left"),
 		PremiumFeature(name: "Weather", systemImage: "cloud.sun"),
 		PremiumFeature(name: "Quote", systemImage: "quote.opening"),
 		PremiumFeature(name: "Image", systemImage: "photo"),
@@ -70,8 +71,8 @@ struct PremiumFeature: Hashable {
 	let systemImage: String
 }
 
-private extension String {
-	var nilIfEmpty: String? {
+extension String {
+	fileprivate var nilIfEmpty: String? {
 		let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
 		return trimmed.isEmpty ? nil : trimmed
 	}

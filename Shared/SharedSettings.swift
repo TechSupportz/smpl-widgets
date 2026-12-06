@@ -13,20 +13,12 @@ enum WidgetColorScheme: String, Codable, CaseIterable {
 	case system
 	case light
 	case dark
-	
+
 	var displayName: String {
 		switch self {
 		case .system: return "System Default"
 		case .light: return "Light Mode"
 		case .dark: return "Dark Mode"
-		}
-	}
-	
-	var description: String {
-		switch self {
-		case .system: return "Match device appearance"
-		case .light: return "Always light"
-		case .dark: return "Always dark"
 		}
 	}
 }
@@ -41,11 +33,11 @@ struct CachedLocation: Codable {
 		let longitudeText = String(format: "%.2f", longitude)
 		return "\(latitudeText), \(longitudeText)"
 	}
-	
+
 	var age: TimeInterval {
 		Date().timeIntervalSince(timestamp)
 	}
-	
+
 	func toCLLocation() -> CLLocation {
 		CLLocation(latitude: latitude, longitude: longitude)
 	}
@@ -73,18 +65,19 @@ final class SharedSettings: ObservableObject {
 		get { userDefaults.object(forKey: lastBackgroundRefreshDateKey) as? Date }
 		set { userDefaults.set(newValue, forKey: lastBackgroundRefreshDateKey) }
 	}
-	
+
 	var lastKnownLocation: CachedLocation? {
 		guard let data = userDefaults.data(forKey: lastKnownLocationKey) else {
 			return nil
 		}
 		return try? JSONDecoder().decode(CachedLocation.self, from: data)
 	}
-	
+
 	var widgetColorScheme: WidgetColorScheme {
 		get {
 			guard let rawValue = userDefaults.string(forKey: widgetColorSchemeKey),
-				  let scheme = WidgetColorScheme(rawValue: rawValue) else {
+				let scheme = WidgetColorScheme(rawValue: rawValue)
+			else {
 				return .system
 			}
 			return scheme
