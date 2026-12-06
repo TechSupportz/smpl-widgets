@@ -19,7 +19,7 @@ struct ImageWidget: Widget {
 			provider: ImageTimelineProvider()
 		) { entry in
 			ImageWidgetView(entry: entry)
-				.alwaysWhiteWidgetStyle()
+				.smplWidgetStyle()
 		}
 		.contentMarginsDisabled()
 		.configurationDisplayName("smpl.image")

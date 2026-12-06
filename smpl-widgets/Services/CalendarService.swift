@@ -8,6 +8,7 @@
 import Combine
 import EventKit
 import SwiftUI
+import WidgetKit
 import os
 
 struct CalendarSelectionOption: Identifiable, Equatable {
@@ -64,11 +65,16 @@ final class CalendarService: ObservableObject {
 
 	/// Refresh the current authorization status
 	func refreshStatus() {
+		let previousStatus = authorizationStatus
 		let newStatus = EKEventStore.authorizationStatus(for: .event)
 		if newStatus != authorizationStatus {
 			authorizationStatus = newStatus
 		}
 		refreshCalendars()
+
+		if previousStatus != newStatus {
+			WidgetCenter.shared.reloadTimelines(ofKind: "EventWidget")
+		}
 	}
 
 	/// Check if calendar access is authorized

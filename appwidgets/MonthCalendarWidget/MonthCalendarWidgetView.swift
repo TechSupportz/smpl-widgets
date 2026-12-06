@@ -19,8 +19,8 @@ struct MonthCalendarWidgetView: View {
 		let monthDays = monthDays(for: entry.date)
 		let weekdayInfo = orderedWeekdayInfo()
 
-		Group {
-			Spacer()
+		VStack(spacing: 0) {
+			Spacer(minLength: 0)
 			VStack(alignment: .leading, spacing: 2) {
 				HStack(alignment: .lastTextBaseline) {
 					Text(entry.date, format: .dateTime.month(.wide))
@@ -28,6 +28,8 @@ struct MonthCalendarWidgetView: View {
 						.fontWidth(.condensed)
 						.fontWeight(.bold)
 						.textCase(.uppercase)
+						.lineLimit(1)
+						.minimumScaleFactor(0.75)
 					Spacer()
 					Text(entry.date, format: .dateTime.year())
 						.font(.system(size: 10))
@@ -45,41 +47,53 @@ struct MonthCalendarWidgetView: View {
 					}
 				}
 
-				LazyVGrid(columns: columns, spacing: 0) {
-					ForEach(Array(monthDays.enumerated()), id: \.offset) { _, day in
-						if let day = day {
-							ZStack {
-								Circle()
-									.fill(
-										renderingMode == .accented
-											? Color.white.opacity(0.25)
-											: renderingMode == .vibrant
-												? Color.white.opacity(0.5)
-												: Color.red
-									)
-									.widgetAccentable()
-									.opacity(day.isToday ? 1 : 0)
-									.padding(.leading, CGFloat(day.formatted().count) * 0.5)
-
-								Text(day.formatted())
-									.kerning(-0.5)
-									.font(.system(size: 10))
-									.fontWeight(day.isToday ? .semibold : .medium)
-									.monospacedDigit()
-									.foregroundStyle(day.isToday ? .white : .primary)
+				Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+					ForEach(0..<(monthDays.count / 7), id: \.self) { week in
+						GridRow {
+							ForEach(0..<7, id: \.self) { weekday in
+								dayCell(monthDays[week * 7 + weekday])
 							}
-							.frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16)
-						} else {
-							Color.clear
-								.frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16)
 						}
 					}
 				}
 			}
-			Spacer()
+			Spacer(minLength: 0)
 		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(entry.date.formatted(.dateTime.month(.wide).year()))
+		.accessibilityValue("Today is \(entry.date.formatted(.dateTime.weekday(.wide).day()))")
 		.premiumLockedWidgetStyle(isLocked: entry.isLocked)
 		.widgetURL(entry.isLocked ? PremiumConfiguration.paywallURL : URL(string: "smplwidgets://calendar"))
+	}
+
+	@ViewBuilder
+	private func dayCell(_ day: MonthDay?) -> some View {
+		if let day = day {
+			ZStack {
+				Circle()
+					.fill(
+						renderingMode == .accented
+							? Color.white.opacity(0.25)
+							: renderingMode == .vibrant
+								? Color.white.opacity(0.5)
+								: Color.red
+					)
+					.widgetAccentable()
+					.opacity(day.isToday ? 1 : 0)
+					.padding(.leading, CGFloat(day.formatted().count) * 0.5)
+
+				Text(day.formatted())
+					.kerning(-0.5)
+					.font(.system(size: 10))
+					.fontWeight(day.isToday ? .semibold : .medium)
+					.monospacedDigit()
+					.foregroundStyle(day.isToday ? .white : .primary)
+			}
+			.frame(maxWidth: .infinity, minHeight: 12, maxHeight: 16)
+		} else {
+			Color.clear
+				.frame(maxWidth: .infinity, minHeight: 12, maxHeight: 16)
+		}
 	}
 }
 

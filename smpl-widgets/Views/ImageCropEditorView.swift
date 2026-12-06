@@ -14,6 +14,8 @@ struct ImageCropEditorView: View {
 	var onSave: () -> Void
 
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var resetFeedbackCount = 0
 	@State private var squareCrop: CropRect
 	@State private var wideCrop: CropRect
 	@State private var selectedGroup: WidgetCropFamilyGroup = .square
@@ -39,20 +41,22 @@ struct ImageCropEditorView: View {
 				.navigationTitle(slot.displayName)
 				.navigationBarTitleDisplayMode(.inline)
 				.toolbar {
-					ToolbarItem(placement: .topBarLeading) {
-						Button("Close") {
+					ToolbarItem(placement: .cancellationAction) {
+						Button("Cancel", role: .cancel) {
 							dismiss()
 						}
-						.foregroundStyle(.secondary)
 					}
-					ToolbarItem(placement: .topBarTrailing) {
+					ToolbarItem(placement: .confirmationAction) {
 						Button("Save") {
 							saveAndDismiss()
 						}
-						.fontWeight(.semibold)
 					}
 				}
 		}
+	}
+
+	private var cropAnimation: Animation? {
+		reduceMotion ? nil : .spring(duration: 0.35, bounce: 0)
 	}
 
 	// MARK: - Scrollable Content
@@ -73,11 +77,12 @@ struct ImageCropEditorView: View {
 	// MARK: - Tab Picker
 
 	private var tabPicker: some View {
-		Picker("Crop Mode", selection: $selectedGroup) {
+		Picker("Crop Mode", selection: $selectedGroup.animation(cropAnimation)) {
 			Text("Small & Large").tag(WidgetCropFamilyGroup.square)
 			Text("Medium").tag(WidgetCropFamilyGroup.wide)
 		}
 		.pickerStyle(.segmented)
+		.sensoryFeedback(.selection, trigger: selectedGroup)
 		.padding(.horizontal)
 		.padding(.top, 8)
 	}
@@ -104,25 +109,16 @@ struct ImageCropEditorView: View {
 						y: (containerSize.height / 2) + offset.height
 					)
 
-				Canvas { context, size in
-					context.fill(
-						Path(CGRect(origin: .zero, size: size)),
-						with: .color(.black.opacity(0.5))
-					)
-					let holeRect = CGRect(
-						x: (size.width - maskSize.width) / 2,
-						y: (size.height - maskSize.height) / 2,
-						width: maskSize.width,
-						height: maskSize.height
-					)
-					context.blendMode = .clear
-					context.fill(
-						Path(roundedRect: holeRect, cornerRadius: 20),
-						with: .color(.clear)
-					)
-				}
+				Rectangle()
+					.fill(.black.opacity(0.5))
+					.overlay {
+						RoundedRectangle(cornerRadius: 20, style: .continuous)
+							.frame(width: maskSize.width, height: maskSize.height)
+							.blendMode(.destinationOut)
+					}
+					.compositingGroup()
 
-				RoundedRectangle(cornerRadius: 20)
+				RoundedRectangle(cornerRadius: 20, style: .continuous)
 					.stroke(.white, lineWidth: 2)
 					.frame(width: maskSize.width, height: maskSize.height)
 			}
@@ -149,21 +145,63 @@ struct ImageCropEditorView: View {
 						.onEnded { _ in
 							lastOffset = offset
 						}
-					)
 				)
-				.onAppear {
-					syncEditorState(to: containerSize, for: selectedGroup)
+			)
+			.onTapGesture(count: 2) {
+				resetCurrentCrop()
+			}
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(
+				selectedGroup == .square
+					? "Crop area for Small and Large widgets"
+					: "Crop area for Medium widget"
+			)
+			.accessibilityValue("Zoom \(Int((scale * 100).rounded())) percent")
+			.accessibilityHint("Swipe up or down to adjust zoom. Double tap to reset.")
+			.accessibilityAction(named: "Reset Crop") {
+				resetCurrentCrop()
+			}
+			.accessibilityAction(named: "Move Left") {
+				nudgeCrop(by: CGSize(width: 24, height: 0), containerSize: containerSize, maskAspect: maskAspect)
+			}
+			.accessibilityAction(named: "Move Right") {
+				nudgeCrop(by: CGSize(width: -24, height: 0), containerSize: containerSize, maskAspect: maskAspect)
+			}
+			.accessibilityAction(named: "Move Up") {
+				nudgeCrop(by: CGSize(width: 0, height: 24), containerSize: containerSize, maskAspect: maskAspect)
+			}
+			.accessibilityAction(named: "Move Down") {
+				nudgeCrop(by: CGSize(width: 0, height: -24), containerSize: containerSize, maskAspect: maskAspect)
+			}
+			.accessibilityAdjustableAction { direction in
+				switch direction {
+				case .increment:
+					scale = lastScale * 1.25
+				case .decrement:
+					scale = lastScale * 0.8
+				@unknown default:
+					break
 				}
-				.onChange(of: containerSize) { _, newSize in
+				applyClamping(containerSize: containerSize, maskAspect: maskAspect)
+				lastScale = scale
+				lastOffset = offset
+			}
+			.onAppear {
+				syncEditorState(to: containerSize, for: selectedGroup)
+			}
+			.onChange(of: containerSize) { _, newSize in
+				withAnimation(cropAnimation) {
 					syncEditorState(to: newSize, for: selectedGroup)
 				}
-				.onChange(of: selectedGroup) { oldGroup, newGroup in
-					guard editorContainerSize != .zero else { return }
-					saveCurrentCrop(
-						for: oldGroup,
-						containerSize: editorContainerSize,
-						maskAspect: oldGroup.maskAspectRatio
-					)
+			}
+			.onChange(of: selectedGroup) { oldGroup, newGroup in
+				guard editorContainerSize != .zero else { return }
+				saveCurrentCrop(
+					for: oldGroup,
+					containerSize: editorContainerSize,
+					maskAspect: oldGroup.maskAspectRatio
+				)
+				withAnimation(cropAnimation) {
 					setupState(
 						for: newGroup,
 						containerSize: editorContainerSize,
@@ -171,6 +209,7 @@ struct ImageCropEditorView: View {
 					)
 				}
 			}
+		}
 		.frame(maxWidth: .infinity)
 		.frame(
 			height: cropEditorHeight(
@@ -178,8 +217,8 @@ struct ImageCropEditorView: View {
 				maskAspect: selectedGroup.maskAspectRatio
 			)
 		)
+		.clipShape(.rect(cornerRadius: 16, style: .continuous))
 		.padding(.horizontal)
-		.clipShape(.rect(cornerRadius: 16))
 	}
 
 	// MARK: - Controls
@@ -192,6 +231,7 @@ struct ImageCropEditorView: View {
 				Label("Reset", systemImage: "arrow.uturn.backward")
 			}
 			.buttonStyle(.bordered)
+			.sensoryFeedback(.impact(flexibility: .soft), trigger: resetFeedbackCount)
 
 			Spacer()
 		}
@@ -219,7 +259,14 @@ struct ImageCropEditorView: View {
 		dismiss()
 	}
 
+	private func nudgeCrop(by delta: CGSize, containerSize: CGSize, maskAspect: CGFloat) {
+		offset = CGSize(width: lastOffset.width + delta.width, height: lastOffset.height + delta.height)
+		applyClamping(containerSize: containerSize, maskAspect: maskAspect)
+		lastOffset = offset
+	}
+
 	private func resetCurrentCrop() {
+		resetFeedbackCount += 1
 		let defaultCrop = CropRect.defaultCrop(
 			imageSize: originalImage.size,
 			maskAspect: selectedGroup.maskAspectRatio
@@ -231,11 +278,13 @@ struct ImageCropEditorView: View {
 			wideCrop = defaultCrop
 		}
 		if editorContainerSize != .zero {
-			setupState(
-				for: selectedGroup,
-				containerSize: editorContainerSize,
-				maskAspect: selectedGroup.maskAspectRatio
-			)
+			withAnimation(cropAnimation) {
+				setupState(
+					for: selectedGroup,
+					containerSize: editorContainerSize,
+					maskAspect: selectedGroup.maskAspectRatio
+				)
+			}
 		}
 	}
 
@@ -291,6 +340,10 @@ struct ImageCropEditorView: View {
 	// MARK: - Geometry
 
 	private func renderedImageSize(containerSize: CGSize, imageSize: CGSize, scale: CGFloat) -> CGSize {
+		guard imageSize.width > 0, imageSize.height > 0, containerSize.width > 0, containerSize.height > 0 else {
+			return .zero
+		}
+
 		let baseScale = max(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
 		return CGSize(
 			width: imageSize.width * baseScale * scale,
@@ -304,6 +357,10 @@ struct ImageCropEditorView: View {
 		imageSize: CGSize,
 		maskAspect: CGFloat
 	) -> (scale: CGFloat, offset: CGSize) {
+		guard imageSize.width > 0, imageSize.height > 0, containerSize.width > 0, containerSize.height > 0, crop.width > 0 else {
+			return (1.0, .zero)
+		}
+
 		let maskSize = cropMaskSize(containerSize: containerSize, maskAspect: maskAspect)
 		let maskW = maskSize.width
 		let baseScale = max(containerSize.width / imageSize.width, containerSize.height / imageSize.height)
@@ -325,6 +382,10 @@ struct ImageCropEditorView: View {
 		imageSize: CGSize,
 		maskAspect: CGFloat
 	) -> CropRect {
+		guard imageSize.width > 0, imageSize.height > 0, containerSize.width > 0, containerSize.height > 0, scale > 0 else {
+			return CropRect(x: 0, y: 0, width: 1, height: 1)
+		}
+
 		let maskSize = cropMaskSize(containerSize: containerSize, maskAspect: maskAspect)
 		let maskW = maskSize.width
 		let maskH = maskSize.height
@@ -349,6 +410,10 @@ struct ImageCropEditorView: View {
 	}
 
 	private func applyClamping(containerSize: CGSize, maskAspect: CGFloat) {
+		guard originalImage.size.width > 0, originalImage.size.height > 0, containerSize.width > 0, containerSize.height > 0 else {
+			return
+		}
+
 		let maskSize = cropMaskSize(containerSize: containerSize, maskAspect: maskAspect)
 		let maskW = maskSize.width
 		let maskH = maskSize.height
@@ -413,23 +478,26 @@ private enum ImageCropEditorLayout {
 
 // MARK: - Preview Helpers
 
+#if DEBUG
+
 private func previewImage() -> UIImage {
 	let size = CGSize(width: 800, height: 600)
 	let format = UIGraphicsImageRendererFormat()
 	format.scale = 1
 	return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
 		let colors = [UIColor.systemBlue.cgColor, UIColor.systemPurple.cgColor]
-		let gradient = CGGradient(
+		if let gradient = CGGradient(
 			colorsSpace: CGColorSpaceCreateDeviceRGB(),
 			colors: colors as CFArray,
 			locations: [0.0, 1.0]
-		)!
-		ctx.cgContext.drawLinearGradient(
-			gradient,
-			start: CGPoint(x: 0, y: 0),
-			end: CGPoint(x: size.width, y: size.height),
-			options: []
-		)
+		) {
+			ctx.cgContext.drawLinearGradient(
+				gradient,
+				start: CGPoint(x: 0, y: 0),
+				end: CGPoint(x: size.width, y: size.height),
+				options: []
+			)
+		}
 		for i in 0..<6 {
 			let rect = CGRect(
 				x: CGFloat(i) * 100 + 50,
@@ -462,3 +530,4 @@ private func previewImage() -> UIImage {
 		onSave: {}
 	)
 }
+#endif

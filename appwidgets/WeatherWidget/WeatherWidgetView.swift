@@ -11,15 +11,34 @@ import WidgetKit
 struct WeatherWidgetView: View {
 	var entry: WeatherEntry
 
-	var conditionText: String {
+	private var isError: Bool {
 		entry.condition.contains("error")
-			? entry.condition.contains("location") ? "Location" : "error" : entry.condition
+	}
+
+	private var isLocationError: Bool {
+		isError && entry.condition.contains("location")
+	}
+
+	var conditionText: String {
+		if isLocationError {
+			return "No Location"
+		}
+
+		return isError ? "Unavailable" : entry.condition
 	}
 
 	var temperatureText: String {
-		entry.condition.contains("error")
-			? entry.condition.contains("location") ? "Error" : "?°"
-			: "\(entry.temperature.value.rounded().formatted())°"
+		guard !isError else {
+			return "--°"
+		}
+
+		return entry.temperature.formatted(
+			.measurement(
+				width: .narrow,
+				usage: .weather,
+				numberFormatStyle: .number.precision(.fractionLength(0))
+			)
+		)
 	}
 
 	var symbol: String {
@@ -41,7 +60,9 @@ struct WeatherWidgetView: View {
 					.padding(.vertical, -6)
 					.fontWidth(.compressed)
 					.fontWeight(.medium)
-					.foregroundStyle(Color(.gray))
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.7)
 					.contentTransition(.numericText())
 			}
 			.frame(
@@ -52,6 +73,7 @@ struct WeatherWidgetView: View {
 			Spacer()
 			Image(systemName: symbol)
 				.symbolVariant(.fill)
+				.widgetAccentable()
 				.font(.system(size: 64))
 				.fontWidth(.compressed)
 				.fontWeight(.medium)
@@ -64,21 +86,29 @@ struct WeatherWidgetView: View {
 					alignment: .bottomTrailing
 				)
 		}
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(accessibilityDescription)
 		.premiumLockedWidgetStyle(isLocked: entry.isLocked)
 		.widgetURL(widgetURL)
 	}
 
-	private var widgetURL: URL {
+	private var accessibilityDescription: String {
+		if isLocationError {
+			return "Weather unavailable. Location access is needed. Opens smpl."
+		}
+
+		if isError {
+			return "Weather unavailable"
+		}
+
+		return "\(conditionText.capitalized), \(temperatureText)"
+	}
+
+	private var widgetURL: URL? {
 		if entry.isLocked {
 			return PremiumConfiguration.paywallURL
 		}
 
-		// If there's a location error, open smpl. app to grant permissions
-		// Otherwise, open Weather app
-		if entry.condition.contains("error") && entry.condition.contains("location") {
-			return URL(string: "smplwidgets://permissions")!
-		} else {
-			return URL(string: "smplwidgets://weather")!
-		}
+		return URL(string: isLocationError ? "smplwidgets://permissions/weather" : "smplwidgets://weather")
 	}
 }

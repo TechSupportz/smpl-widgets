@@ -17,7 +17,7 @@ struct MonthCalendarWidget: Widget {
             provider: MonthCalendarTimelineProvider()
         ) { (entry: MonthCalendarEntry) in
             MonthCalendarWidgetView(entry: entry)
-                .alwaysWhiteWidgetStyle()
+                .smplWidgetStyle()
         }
         .configurationDisplayName("smpl.month.calendar")
         .description("A simple widget which displays a calendar of the current month")

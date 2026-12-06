@@ -7,37 +7,205 @@
 
 import CoreLocation
 import EventKit
-import Foundation
 import PhotosUI
 import SwiftUI
 import UIKit
+import WeatherKit
 import WidgetKit
 import os
 
 struct ContentView: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
-	private let logger = Logger(subsystem: "com.tnitish.smpl-widgets", category: "ContentView")
+	@Environment(\.openURL) private var openURL
+	@Environment(\.scenePhase) private var scenePhase
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@Binding private var deepLinkTarget: String?
 	@StateObject private var locationService = LocationService()
 	@StateObject private var calendarService = CalendarService()
 	@StateObject private var imageWidgetPhotoService = ImageWidgetPhotoService()
 	@ObservedObject private var sharedSettings = SharedSettings.shared
-	@Environment(\.openURL) private var openURL
 	@State private var selectedImageSlotItem: PhotosPickerItem?
 	@State private var imageSlots: [ImageSlotMetadata] = ImageWidgetStorage.shared.allSlots
+	@State private var refreshCount = 0
+	@State private var imageImportError: ImageImportError?
+	@State private var navigationPath: [ContentRoute] = []
+
+	private let logger = Logger(subsystem: "com.tnitish.smpl-widgets", category: "ContentView")
+	static let weatherSectionID = "weatherSettings"
+	static let eventsSectionID = "eventsSettings"
 	private let imageWidgetSettingsSectionID = "imageWidgetSettings"
 	private let premiumAccessSectionID = PremiumConfiguration.paywallSectionID
-	private let privacyPolicyURL = URL(string: "https://smpl.tnitish.com/privacy-policy")!
+	private let privacyPolicyURL = URL(string: "https://smpl.tnitish.com/privacy-policy/")!
+	private let supportURL = URL(string: "https://smpl.tnitish.com/support/")!
 
 	init(deepLinkTarget: Binding<String?> = .constant(nil)) {
 		_deepLinkTarget = deepLinkTarget
 	}
 
-	// MARK: - Location Helpers
+	var body: some View {
+		NavigationStack(path: $navigationPath) {
+			ScrollViewReader { proxy in
+				Form {
+					Section {
+						NavigationLink(value: ContentRoute.addWidgetGuide) {
+							Label("Add a Widget", systemImage: "plus.square.on.square")
+						}
+					}
+
+					if !purchaseManager.isPremiumUnlocked {
+						PremiumUnlockSection()
+							.id(premiumAccessSectionID)
+					}
+
+					appearanceSection
+					weatherSection
+						.id(Self.weatherSectionID)
+					eventsSection
+						.id(Self.eventsSectionID)
+
+					ImageWidgetSettingsSection(
+						isSaving: imageWidgetPhotoService.isSavingSlot,
+						slots: imageSlots,
+						selectedImageSlotItem: $selectedImageSlotItem,
+						onDeleteSlot: deleteImageSlot,
+						onCropSaved: refreshImageSlots
+					)
+					.id(imageWidgetSettingsSectionID)
+
+					AppInformationSection(
+						privacyPolicyURL: privacyPolicyURL,
+						supportURL: supportURL
+					)
+				}
+				.navigationTitle("smpl.widgets")
+				.navigationDestination(for: ContentRoute.self) { route in
+					switch route {
+					case .addWidgetGuide:
+						AddWidgetGuideView()
+					}
+				}
+				.toolbar {
+					ToolbarItem(placement: .topBarTrailing) {
+						Button("Refresh Widgets", systemImage: "arrow.clockwise", action: reloadWidgets)
+							.sensoryFeedback(.success, trigger: refreshCount)
+					}
+				}
+				.refreshable {
+					await purchaseManager.refresh()
+					reloadWidgets()
+				}
+				.animation(reduceMotion ? nil : .smooth, value: purchaseManager.isPremiumUnlocked)
+				.animation(reduceMotion ? nil : .smooth, value: imageSlots)
+				.onAppear {
+					refreshPermissionState()
+					scrollToDeepLinkTarget(using: proxy)
+				}
+				.onChange(of: scenePhase) { _, newPhase in
+					if newPhase == .active {
+						refreshPermissionState()
+					}
+				}
+				.onChange(of: deepLinkTarget) {
+					scrollToDeepLinkTarget(using: proxy)
+				}
+				.onChange(of: purchaseManager.isPremiumUnlocked) {
+					scrollToDeepLinkTarget(using: proxy)
+				}
+				.onChange(of: sharedSettings.widgetColorScheme) {
+					WidgetCenter.shared.reloadAllTimelines()
+				}
+				#if DEBUG
+					.onChange(of: sharedSettings.isMockDataEnabled) {
+						WidgetCenter.shared.reloadAllTimelines()
+					}
+				#endif
+				.onChange(of: selectedImageSlotItem) { _, newValue in
+					guard let newValue else { return }
+					Task { await saveSelectedImageSlot(from: newValue) }
+				}
+				.alert(
+					"Couldn't Add Photo",
+					isPresented: Binding(
+						get: { imageImportError != nil },
+						set: { isPresented in
+							if !isPresented {
+								imageImportError = nil
+							}
+						}
+					),
+					presenting: imageImportError
+				) { _ in
+					Button("OK", role: .cancel) {}
+				} message: { error in
+					Text(error.message)
+				}
+			}
+		}
+	}
+
+	// MARK: - Appearance
+
+	private var appearanceSection: some View {
+		Section {
+			Picker(selection: $sharedSettings.widgetColorScheme) {
+				ForEach(WidgetColorScheme.allCases, id: \.self) { scheme in
+					Text(scheme.displayName)
+						.tag(scheme)
+				}
+			} label: {
+				Label("Appearance", systemImage: "circle.lefthalf.filled")
+			}
+			.pickerStyle(.menu)
+			.sensoryFeedback(.selection, trigger: sharedSettings.widgetColorScheme)
+
+			#if DEBUG
+				Toggle(isOn: $sharedSettings.isMockDataEnabled) {
+					Label("Mock Data", systemImage: "hammer")
+				}
+			#endif
+		} header: {
+			Text("Widgets")
+		} footer: {
+			Text(sharedSettings.widgetColorScheme.description)
+		}
+	}
+
+	// MARK: - Weather
+
+	private var weatherSection: some View {
+		PremiumGatedSection("Weather", footer: locationFooterText) {
+			LabeledContent {
+				Text(locationStatusText)
+			} label: {
+				Label {
+					Text("Location")
+				} icon: {
+					Image(systemName: locationStatusIcon)
+						.foregroundStyle(locationStatusColor)
+						.accessibilityHidden(true)
+				}
+			}
+
+			if !isLocationAuthorized {
+				Button(isLocationDeniedOrRestricted ? "Open Settings" : "Allow Location Access") {
+					if isLocationDeniedOrRestricted {
+						openSettings()
+					} else {
+						locationService.requestPermission()
+					}
+				}
+			}
+		}
+	}
 
 	private var isLocationAuthorized: Bool {
-		locationService.authorizationStatus == CLAuthorizationStatus.authorizedWhenInUse
-			|| locationService.authorizationStatus == CLAuthorizationStatus.authorizedAlways
+		locationService.authorizationStatus == .authorizedWhenInUse
+			|| locationService.authorizationStatus == .authorizedAlways
+	}
+
+	private var isLocationDeniedOrRestricted: Bool {
+		locationService.authorizationStatus == .denied
+			|| locationService.authorizationStatus == .restricted
 	}
 
 	private var locationStatusIcon: String {
@@ -46,10 +214,8 @@ struct ContentView: View {
 			return "location.fill"
 		case .denied, .restricted:
 			return "location.slash.fill"
-		case .notDetermined, .none:
-			return "location.circle"
-		@unknown default:
-			return "location.circle"
+		default:
+			return "location"
 		}
 	}
 
@@ -59,302 +225,143 @@ struct ContentView: View {
 			return .blue
 		case .denied, .restricted:
 			return .red
-		case .notDetermined, .none:
-			return .orange
-		@unknown default:
-			return .gray
+		default:
+			return .secondary
 		}
 	}
 
 	private var locationStatusText: String {
 		switch locationService.authorizationStatus {
 		case .authorizedWhenInUse, .authorizedAlways:
-			return "Enabled for weather widgets"
+			return "On"
 		case .denied:
-			return "Denied - Enable in Settings"
+			return "Off"
 		case .restricted:
-			return "Restricted by system"
-		case .notDetermined, .none:
-			return "Not configured"
-		@unknown default:
-			return "Unknown status"
+			return "Restricted"
+		default:
+			return "Not Set"
 		}
 	}
 
-	private var isLocationDeniedOrRestricted: Bool {
-		locationService.authorizationStatus == .denied
-			|| locationService.authorizationStatus == .restricted
-	}
-
-	private var cachedLocationText: String {
-		guard let cachedLocation = SharedSettings.shared.lastKnownLocation else {
-			return "No cached location"
+	private var locationFooterText: String {
+		guard isLocationAuthorized else {
+			return "The Weather widget uses your location to show the local forecast."
 		}
-		let updatedText = relativeTimeString(from: cachedLocation.timestamp)
-		return "Last cached: \(cachedLocation.coordinateString) • \(updatedText)"
+
+		guard let cachedLocation = sharedSettings.lastKnownLocation else {
+			return "The Weather widget will update once your location is available."
+		}
+
+		let updated = cachedLocation.timestamp.formatted(.relative(presentation: .named))
+		return "The Weather widget last updated your location \(updated)."
 	}
 
-	var body: some View {
-		ZStack(alignment: .bottom) {
-			VStack(spacing: 24) {
-				// App Header
-				VStack(spacing: 8) {
-					Image(systemName: "widget.small")
-						.font(.system(size: 60))
+	// MARK: - Events
 
-					Text("smpl.widgets")
-						.font(.title)
-						.fontWeight(.black)
-						.italic()
-
-					Text("Simple and Minimal Homescreen widgets")
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
+	private var eventsSection: some View {
+		PremiumGatedSection("Events", footer: calendarFooterText) {
+			LabeledContent {
+				Text(calendarStatusText)
+			} label: {
+				Label {
+					Text("Calendars")
+				} icon: {
+					Image(systemName: calendarService.authorizationStatus.iconName)
+						.foregroundStyle(calendarService.authorizationStatus.iconColor)
+						.accessibilityHidden(true)
 				}
-				.padding(.top, 24)
+			}
 
-				ScrollViewReader { proxy in
-					ScrollView(.vertical) {
-						VStack(spacing: 16) {
-							if !purchaseManager.isPremiumUnlocked {
-								PremiumUnlockCard()
-									.id(premiumAccessSectionID)
-									.transition(.opacity)
-							}
+			if calendarService.isAuthorized {
+				ForEach(calendarService.calendars) { calendar in
+					calendarToggle(calendar)
+				}
 
-							appearanceSettingsCard()
-
-							PremiumFeatureGate(
-								message: "Location access powers the premium Weather widget."
-							) {
-								permissionCard(
-									icon: locationStatusIcon,
-									iconColor: locationStatusColor,
-									title: "Location Access",
-									subtitle: locationStatusText,
-									secondaryText: cachedLocationText,
-									showButton: !isLocationAuthorized,
-									buttonTitle: isLocationDeniedOrRestricted
-										? "Open Settings" : "Enable Location",
-									buttonAction: {
-										if isLocationDeniedOrRestricted {
-											openSettings()
-										} else {
-											locationService.requestPermission()
-										}
-									}
-								)
-							}
-
-							PremiumFeatureGate(
-								message: "Calendar access powers the premium Events widget."
-							) {
-								calendarAccessSettingsCard()
-							}
-
-							PremiumFeatureGate(
-								message: "Save, crop, and configure the premium Image widget here."
-							) {
-								imageWidgetSettingsCard()
-							}
-							.id(imageWidgetSettingsSectionID)
-
-							AppInformationCard(privacyPolicyURL: privacyPolicyURL)
-						}
-						.padding(.horizontal)
+				if sharedSettings.defaultEventCalendarIDs != nil {
+					Button("Use All Calendars") {
+						useAllEventCalendarsByDefault()
 					}
-					.animation(.easeOut(duration: 0.25), value: purchaseManager.isPremiumUnlocked)
-					.onAppear {
-						// Refresh status when view appears (e.g., returning from Settings)
-						locationService.refreshAuthorizationStatus()
-						calendarService.refreshStatus()
-						refreshImageSlots()
-						scrollToDeepLinkTarget(using: proxy)
+				}
+			} else {
+				Button(calendarService.isDenied ? "Open Settings" : "Allow Calendar Access") {
+					if calendarService.isDenied {
+						openSettings()
+					} else {
+						calendarService.requestPermission()
 					}
-					.onChange(of: deepLinkTarget) {
-						scrollToDeepLinkTarget(using: proxy)
-					}
-					.onChange(of: purchaseManager.isPremiumUnlocked) {
-						scrollToDeepLinkTarget(using: proxy)
-					}
-					.onChange(of: sharedSettings.widgetColorScheme) {
-						// Reload all widgets when color scheme preference changes
-						WidgetCenter.shared.reloadAllTimelines()
-					}
-					#if DEBUG
-						.onChange(of: sharedSettings.isMockDataEnabled) {
-							// Reload all widgets when mock data mode changes
-							WidgetCenter.shared.reloadAllTimelines()
-						}
-					#endif
-					.contentMargins(.bottom, 96)
-					.contentMargins(.top, 32)
-					.mask(
-						VStack(spacing: 0) {
-							LinearGradient(
-								colors: [.clear, .black],
-								startPoint: .top,
-								endPoint: .bottom
-							)
-							.frame(height: 40)
-
-							Color.black // Middle fully visible
-
-							LinearGradient(
-								colors: [.black, .clear],
-								startPoint: .top,
-								endPoint: .bottom
-							)
-							.frame(height: 16)
-						}
-					)
 				}
 			}
-			// Widget Refresh Button
-			Button(action: {
-				WidgetCenter.shared.reloadAllTimelines()
-			}) {
-				Label("Refresh Widgets", systemImage: "arrow.clockwise")
-					.font(.headline)
-					.padding(.vertical, 12)
-					.padding(.horizontal, 24)
-			}
-			.buttonStyle(.glassProminent)
-			.padding(.horizontal)
 		}
 	}
 
-	// MARK: - Permission Card Component
-
-	private func permissionCard(
-		icon: String,
-		iconColor: Color,
-		title: String,
-		subtitle: String,
-		secondaryText: String? = nil,
-		showButton: Bool,
-		buttonTitle: String,
-		buttonAction: @escaping () -> Void
-	) -> some View {
-		VStack(spacing: 16) {
-			HStack(spacing: 16) {
-				Image(systemName: icon)
-					.font(.title2)
-					.foregroundStyle(iconColor)
-
-				VStack(alignment: .leading, spacing: 4) {
-					Text(title)
-						.font(.headline)
-					Text(subtitle)
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-				}
-				Spacer()
-			}
-
-			if let secondaryText {
-				Text(secondaryText)
-					.font(.caption)
-					.foregroundStyle(.secondary)
-					.fontDesign(.monospaced)
-			}
-
-			if showButton {
-				Button(action: buttonAction) {
-					Text(buttonTitle)
-						.font(.headline)
-						.padding(.vertical, 8)
-				}
-				.buttonStyle(.automatic)
-			}
-		}
-		.padding(.vertical, 16)
-		.padding(.horizontal, 24)
-		.glassEffect(in: .rect(cornerRadius: 24.0))
-	}
-
-	// MARK: - Appearance Settings Card
-
-	private func appearanceSettingsCard() -> some View {
-		VStack(spacing: 16) {
-			HStack(spacing: 16) {
-				Image(systemName: "circle.lefthalf.filled")
-					.font(.title2)
-					.foregroundStyle(.blue)
-
-				VStack(alignment: .leading, spacing: 4) {
-					Text("Widget Appearance")
-						.font(.headline)
-					Text("Choose color scheme for widgets")
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-				}
-				Spacer()
-			}
-
-			Picker("Color Scheme", selection: $sharedSettings.widgetColorScheme) {
-				ForEach(WidgetColorScheme.allCases, id: \.self) { scheme in
-					Text(scheme.displayName)
-						.font(.body)
-						.tag(scheme)
-				}
-			}
-			.labelsHidden()
-			.pickerStyle(.menu)
-
-			#if DEBUG
-				Divider()
-
-				Toggle("Use Mock Data (Screenshots)", isOn: $sharedSettings.isMockDataEnabled)
-					.font(.body)
-			#endif
-		}
-		.padding(.vertical, 16)
-		.padding(.horizontal, 24)
-		.glassEffect(in: .rect(cornerRadius: 24.0))
-	}
-
-	private func imageWidgetSettingsCard() -> some View {
-		ImageWidgetSettingsCard(
-			isSaving: imageWidgetPhotoService.isSavingSlot,
-			slots: imageSlots,
-			selectedImageSlotItem: $selectedImageSlotItem,
-			onDeleteSlot: deleteImageSlot,
-			onCropSaved: refreshImageSlots
-		)
-		.onChange(of: selectedImageSlotItem) { _, newValue in
-			guard let newValue else { return }
-			Task { await saveSelectedImageSlot(from: newValue) }
+	private var calendarStatusText: String {
+		switch calendarService.authorizationStatus {
+		case .fullAccess:
+			return "On"
+		case .denied:
+			return "Off"
+		case .restricted:
+			return "Restricted"
+		case .writeOnly:
+			return "Add Only"
+		default:
+			return "Not Set"
 		}
 	}
 
-	private func calendarAccessSettingsCard() -> some View {
-		CalendarAccessSettingsCard(
-			authorizationStatus: calendarService.authorizationStatus,
-			calendars: calendarService.calendars,
-			selectedCalendarIDs: selectedDefaultEventCalendarIDs,
-			hasCustomDefaultSelection: sharedSettings.defaultEventCalendarIDs != nil,
-			permissionButtonTitle: calendarService.isDenied ? "Open Settings" : "Enable Calendar",
-			onPermissionTap: {
-				if calendarService.isDenied {
-					openSettings()
-				} else {
-					calendarService.requestPermission()
-				}
-			},
-			onSelectionChange: updateDefaultEventCalendars,
-			onUseAllCalendars: useAllEventCalendarsByDefault
-		)
+	private var calendarFooterText: String {
+		guard calendarService.isAuthorized else {
+			return "The Events widget shows upcoming events. Calendar data stays on this device."
+		}
+
+		if calendarService.calendars.isEmpty {
+			return "No calendars found on this device."
+		}
+
+		return "Events widgets show events from the selected calendars unless a widget picks its own."
 	}
 
-	// MARK: - Helpers
+	private func calendarToggle(_ calendar: CalendarSelectionOption) -> some View {
+		Toggle(
+			isOn: Binding(
+				get: { selectedDefaultEventCalendarIDs.contains(calendar.id) },
+				set: { isSelected in
+					var updatedSelection = selectedDefaultEventCalendarIDs
+					if isSelected {
+						updatedSelection.insert(calendar.id)
+					} else {
+						updatedSelection.remove(calendar.id)
+					}
+					updateDefaultEventCalendars(updatedSelection)
+				}
+			)
+		) {
+			HStack(spacing: 12) {
+				Circle()
+					.fill(calendar.color)
+					.frame(width: 12, height: 12)
+					.accessibilityHidden(true)
+
+				VStack(alignment: .leading, spacing: 2) {
+					Text(calendar.title)
+
+					if let sourceDisplayName = calendar.sourceDisplayName {
+						Text(sourceDisplayName)
+							.font(.caption)
+							.foregroundStyle(.secondary)
+					}
+				}
+			}
+		}
+	}
 
 	private var selectedDefaultEventCalendarIDs: Set<String> {
+		let availableIDs = Set(calendarService.calendars.map(\.id))
 		if let defaultEventCalendarIDs = sharedSettings.defaultEventCalendarIDs {
-			return Set(defaultEventCalendarIDs)
+			return Set(defaultEventCalendarIDs).intersection(availableIDs)
 		}
 
-		return Set(calendarService.calendars.map(\.id))
+		return availableIDs
 	}
 
 	private func updateDefaultEventCalendars(_ selectedIDs: Set<String>) {
@@ -369,32 +376,48 @@ struct ContentView: View {
 		WidgetCenter.shared.reloadTimelines(ofKind: "EventWidget")
 	}
 
+	// MARK: - Image
+
 	private func saveSelectedImageSlot(from item: PhotosPickerItem) async {
 		defer {
 			selectedImageSlotItem = nil
 		}
 
 		do {
-			let _ = try await imageWidgetPhotoService.createSlot(from: item, quality: 0.85)
-			withAnimation {
-				refreshImageSlots()
-			}
+			_ = try await imageWidgetPhotoService.createSlot(from: item, quality: 0.85)
+			refreshImageSlots()
 			WidgetCenter.shared.reloadTimelines(ofKind: "ImageWidget")
+		} catch ImageWidgetPhotoService.SlotCreationError.saveFailed {
+			logger.error("Failed to save selected image slot")
+			imageImportError = .saveFailed
 		} catch {
-			logger.error("Failed to save selected image slot: \(error.localizedDescription)")
+			logger.error("Failed to read selected image slot: \(error.localizedDescription)")
+			imageImportError = .unreadable
 		}
 	}
 
 	private func deleteImageSlot(_ slot: ImageSlotMetadata) {
 		ImageWidgetStorage.shared.deleteSlot(id: slot.id)
-		withAnimation {
-			refreshImageSlots()
-		}
+		refreshImageSlots()
 		WidgetCenter.shared.reloadTimelines(ofKind: "ImageWidget")
 	}
 
 	private func refreshImageSlots() {
 		imageSlots = ImageWidgetStorage.shared.allSlots
+	}
+
+	// MARK: - Helpers
+
+	private func reloadWidgets() {
+		WidgetCenter.shared.reloadAllTimelines()
+		ControlCenter.shared.reloadAllControls()
+		refreshCount += 1
+	}
+
+	private func refreshPermissionState() {
+		locationService.refreshAuthorizationStatus()
+		calendarService.refreshStatus()
+		refreshImageSlots()
 	}
 
 	private func openSettings() {
@@ -403,215 +426,169 @@ struct ContentView: View {
 		}
 	}
 
-	private func relativeTimeString(from date: Date) -> String {
-		let formatter = RelativeDateTimeFormatter()
-		formatter.unitsStyle = .short
-		return formatter.localizedString(for: date, relativeTo: Date())
-	}
-
 	private func scrollToDeepLinkTarget(using proxy: ScrollViewProxy) {
-		guard let deepLinkTarget else {
+		guard let target = deepLinkTarget else {
 			return
 		}
 
-		DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-			withAnimation(.smooth) {
-				proxy.scrollTo(deepLinkTarget, anchor: .top)
+		let scrollTarget =
+			purchaseManager.isPremiumUnlocked || target == premiumAccessSectionID
+			? target : premiumAccessSectionID
+		let needsPop = !navigationPath.isEmpty
+		navigationPath.removeAll()
+
+		Task { @MainActor in
+			try? await Task.sleep(for: .milliseconds(needsPop ? 450 : 100))
+			withAnimation(reduceMotion ? nil : .smooth) {
+				proxy.scrollTo(scrollTarget, anchor: .top)
 			}
 
-			if self.deepLinkTarget == deepLinkTarget {
-				self.deepLinkTarget = nil
+			if deepLinkTarget == target {
+				deepLinkTarget = nil
 			}
 		}
 	}
 }
 
-private struct AppInformationCard: View {
+private enum ContentRoute: Hashable {
+	case addWidgetGuide
+}
+
+private enum ImageImportError {
+	case unreadable
+	case saveFailed
+
+	var message: String {
+		switch self {
+		case .unreadable:
+			return "This photo couldn't be read. Try a different one."
+		case .saveFailed:
+			return "The photo couldn't be saved. Check that your iPhone has free storage, then try again."
+		}
+	}
+}
+
+// MARK: - About
+
+private struct AppInformationSection: View {
 	let privacyPolicyURL: URL
+	let supportURL: URL
+	@Environment(\.colorScheme) private var colorScheme
+	@State private var weatherAttribution: WeatherAttribution?
+
+	private static let weatherLegalFallbackURL = URL(
+		string: "https://weatherkit.apple.com/legal-attribution.html"
+	)!
+
+	private var weatherMarkURL: URL? {
+		guard let weatherAttribution else { return nil }
+		return colorScheme == .dark
+			? weatherAttribution.combinedMarkDarkURL
+			: weatherAttribution.combinedMarkLightURL
+	}
+
+	private var versionText: String {
+		let info = Bundle.main.infoDictionary
+		let version = info?["CFBundleShortVersionString"] as? String ?? "–"
+		let build = info?["CFBundleVersion"] as? String ?? "–"
+		return "Version \(version) (\(build))"
+	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 16) {
-			HStack(spacing: 16) {
-				Image(systemName: "info.circle.fill")
-					.font(.title2)
-					.foregroundStyle(.blue)
-
-				VStack(alignment: .leading, spacing: 4) {
-					Text("About")
-						.font(.headline)
-					Text("Privacy and app information")
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
+		Section {
+			ExternalLinkRow(destination: supportURL) {
+				Label {
+					Text("Support")
+				} icon: {
+					Image(systemName: "questionmark.circle")
+						.foregroundStyle(.blue)
 				}
-
-				Spacer()
 			}
 
-			Link(destination: privacyPolicyURL) {
-				HStack(spacing: 12) {
-					Label("Privacy Policy", systemImage: "hand.raised.fill")
-						.font(.body)
-
-					Spacer()
-
-					Image(systemName: "arrow.up.right")
-						.font(.footnote.weight(.semibold))
-						.foregroundStyle(.secondary)
-						.accessibilityHidden(true)
+			ExternalLinkRow(destination: privacyPolicyURL) {
+				Label {
+					Text("Privacy Policy")
+				} icon: {
+					Image(systemName: "hand.raised")
+						.foregroundStyle(.blue)
 				}
-				.padding(.vertical, 12)
-				.padding(.horizontal, 14)
-				.background(.white.opacity(0.08), in: .rect(cornerRadius: 18))
 			}
-			.buttonStyle(.plain)
-			.accessibilityHint("Opens in your browser")
+
+			if let weatherAttribution {
+				ExternalLinkRow(destination: weatherAttribution.legalPageURL) {
+					HStack {
+						AsyncImage(url: weatherMarkURL) { image in
+							image
+								.resizable()
+								.scaledToFit()
+						} placeholder: {
+							Text(weatherAttribution.serviceName).foregroundStyle(.primary)
+						}
+						.frame(height: 14)
+						.accessibilityLabel(weatherAttribution.serviceName)
+
+						Spacer()
+
+						Text("Data Sources")
+							.foregroundStyle(.secondary)
+					}
+				}
+			} else {
+				ExternalLinkRow(destination: Self.weatherLegalFallbackURL) {
+					HStack {
+						Text("Apple Weather")
+							.foregroundStyle(.primary)
+
+						Spacer()
+
+						Text("Data Sources")
+							.foregroundStyle(.secondary)
+					}
+				}
+			}
+		} header: {
+			Text("About")
+		} footer: {
+			Text(versionText)
+				.frame(maxWidth: .infinity)
+				.padding(.top, 16)
 		}
-		.padding(.vertical, 16)
-		.padding(.horizontal, 24)
-		.glassEffect(in: .rect(cornerRadius: 24.0))
+		.task {
+			weatherAttribution = try? await WeatherService.shared.attribution
+		}
 	}
 }
 
-private struct CalendarAccessSettingsCard: View {
-	let authorizationStatus: EKAuthorizationStatus
-	let calendars: [CalendarSelectionOption]
-	let selectedCalendarIDs: Set<String>
-	let hasCustomDefaultSelection: Bool
-	let permissionButtonTitle: String
-	let onPermissionTap: () -> Void
-	let onSelectionChange: (Set<String>) -> Void
-	let onUseAllCalendars: () -> Void
-
-	private var isAuthorized: Bool {
-		authorizationStatus == .fullAccess
-	}
-
-	private var selectionStatusText: String {
-		if hasCustomDefaultSelection {
-			let selectedCount = selectedCalendarIDs.count
-			return "\(selectedCount) of \(calendars.count) selected for event widgets"
-		}
-
-		return "All calendars selected for event widgets"
-	}
+private struct ExternalLinkRow<Content: View>: View {
+	let destination: URL
+	@ViewBuilder let content: Content
 
 	var body: some View {
-		VStack(spacing: 16) {
-			HStack(spacing: 16) {
-				Image(systemName: authorizationStatus.iconName)
-					.font(.title2)
-					.foregroundStyle(authorizationStatus.iconColor)
+		Link(destination: destination) {
+			HStack {
+				content
 
-				VStack(alignment: .leading, spacing: 4) {
-					Text("Calendar Access")
-						.font(.headline)
-					Text(authorizationStatus.displayName)
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-				}
-				Spacer()
-			}
+				Spacer(minLength: 8)
 
-			if isAuthorized {
-				calendarSelectionView
-			} else {
-				Button(action: onPermissionTap) {
-					Text(permissionButtonTitle)
-						.font(.headline)
-						.padding(.vertical, 8)
-				}
-				.buttonStyle(.automatic)
+				Image(systemName: "arrow.up.right")
+					.font(.footnote.weight(.semibold))
+					.foregroundStyle(.tertiary)
+					.accessibilityHidden(true)
 			}
 		}
-		.padding(.vertical, 16)
-		.padding(.horizontal, 24)
-		.glassEffect(in: .rect(cornerRadius: 24.0))
-	}
-
-	@ViewBuilder
-	private var calendarSelectionView: some View {
-		if calendars.isEmpty {
-			Text("No calendars found")
-				.font(.callout)
-				.foregroundStyle(.secondary)
-				.frame(maxWidth: .infinity, alignment: .leading)
-		} else {
-			VStack(alignment: .leading, spacing: 12) {
-				HStack(alignment: .firstTextBaseline) {
-					VStack(alignment: .leading, spacing: 4) {
-						Text("Default Event Calendars")
-							.font(.callout)
-							.fontWeight(.semibold)
-						Text(selectionStatusText)
-							.font(.caption)
-							.foregroundStyle(.secondary)
-					}
-
-					Spacer()
-
-					if hasCustomDefaultSelection {
-						Button("Use All") {
-							onUseAllCalendars()
-						}
-						.font(.caption)
-					}
-				}
-
-				VStack(spacing: 8) {
-					ForEach(calendars) { calendar in
-						calendarRow(calendar)
-					}
-				}
-			}
-		}
-	}
-
-	private func calendarRow(_ calendar: CalendarSelectionOption) -> some View {
-		Toggle(
-			isOn: Binding(
-				get: {
-					selectedCalendarIDs.contains(calendar.id)
-				},
-				set: { isSelected in
-					var updatedSelection = selectedCalendarIDs
-
-					if isSelected {
-						updatedSelection.insert(calendar.id)
-					} else {
-						updatedSelection.remove(calendar.id)
-					}
-
-					onSelectionChange(updatedSelection)
-				}
-			)
-		) {
-			HStack(spacing: 10) {
-				Circle()
-					.fill(calendar.color)
-					.frame(width: 10, height: 10)
-
-				VStack(alignment: .leading, spacing: 2) {
-					Text(calendar.title)
-						.font(.body)
-
-					if let sourceDisplayName = calendar.sourceDisplayName {
-						Text(sourceDisplayName)
-							.font(.caption)
-							.foregroundStyle(.secondary)
-					}
-				}
-			}
-		}
-		.toggleStyle(.switch)
-		.padding(.vertical, 8)
-		.padding(.horizontal, 12)
-		.background(.white.opacity(0.08), in: .rect(cornerRadius: 18))
+		.tint(.primary)
+		.accessibilityHint("Opens in Safari")
 	}
 }
 
 #if DEBUG
-	#Preview {
+	#Preview("Locked") {
 		ContentView(deepLinkTarget: .constant(nil))
 			.environment(PurchaseManager.previewLocked)
+	}
+
+	#Preview("Unlocked") {
+		ContentView(deepLinkTarget: .constant(nil))
+			.environment(PurchaseManager.previewUnlocked)
 	}
 #endif

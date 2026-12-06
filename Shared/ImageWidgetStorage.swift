@@ -37,13 +37,22 @@ final class ImageWidgetStorage {
 
 	var allSlots: [ImageSlotMetadata] {
 		let storedSlots = readStoredSlots()
+
+		guard rootDirectoryURL != nil else {
+			return sortedSlots(storedSlots)
+		}
+
 		let validSlots = storedSlots.filter { fileURL(for: $0.fileName) != nil }
 
 		if validSlots.count != storedSlots.count {
 			_ = writeStoredSlots(validSlots)
 		}
 
-		return validSlots.sorted { left, right in
+		return sortedSlots(validSlots)
+	}
+
+	private func sortedSlots(_ slots: [ImageSlotMetadata]) -> [ImageSlotMetadata] {
+		slots.sorted { left, right in
 			if left.createdAt == right.createdAt {
 				return left.displayName.localizedStandardCompare(right.displayName)
 					== .orderedAscending
@@ -54,7 +63,13 @@ final class ImageWidgetStorage {
 	}
 
 	func slot(for id: String) -> ImageSlotMetadata? {
-		allSlots.first { $0.id == id }
+		guard let slot = readStoredSlots().first(where: { $0.id == id }),
+			fileURL(for: slot.fileName) != nil
+		else {
+			return nil
+		}
+
+		return slot
 	}
 
 	func imageData(forSlotID id: String) -> Data? {
@@ -78,36 +93,22 @@ final class ImageWidgetStorage {
 			return originalData
 		}
 
-		let cropRect: CropRect
-		switch cropFamilyGroup {
-		case .square:
-			if let explicitCrop = slot.cropSquare {
-				cropRect = explicitCrop
-			} else {
-				cropRect = CropRect.defaultCrop(
-					imageSize: originalImage.size,
-					maskAspect: cropFamilyGroup.maskAspectRatio
-				)
-			}
-		case .wide:
-			if let explicitCrop = slot.cropWide {
-				cropRect = explicitCrop
-			} else {
-				cropRect = CropRect.defaultCrop(
-					imageSize: originalImage.size,
-					maskAspect: cropFamilyGroup.maskAspectRatio
-				)
-			}
-		}
+		let pixelSize = CGSize(width: cgImage.width, height: cgImage.height)
+		let explicitCrop = cropFamilyGroup == .square ? slot.cropSquare : slot.cropWide
+		let cropRect =
+			explicitCrop
+			?? CropRect.defaultCrop(imageSize: pixelSize, maskAspect: cropFamilyGroup.maskAspectRatio)
 
 		let pixelCrop = CGRect(
-			x: cropRect.x * originalImage.size.width,
-			y: cropRect.y * originalImage.size.height,
-			width: cropRect.width * originalImage.size.width,
-			height: cropRect.height * originalImage.size.height
+			x: cropRect.x * pixelSize.width,
+			y: cropRect.y * pixelSize.height,
+			width: cropRect.width * pixelSize.width,
+			height: cropRect.height * pixelSize.height
 		)
+		.integral
+		.intersection(CGRect(origin: .zero, size: pixelSize))
 
-		guard let croppedCGImage = cgImage.cropping(to: pixelCrop) else {
+		guard !pixelCrop.isEmpty, let croppedCGImage = cgImage.cropping(to: pixelCrop) else {
 			return originalData
 		}
 

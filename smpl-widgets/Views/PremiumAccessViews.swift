@@ -7,112 +7,93 @@
 
 import SwiftUI
 
-struct PremiumUnlockCard: View {
+struct PremiumUnlockSection: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+	private var featureColumns: [GridItem] {
+		let column = GridItem(.flexible(), alignment: .leading)
+		return dynamicTypeSize.isAccessibilitySize ? [column] : [column, column]
+	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 16) {
-			header
-			lockedBody
+		Section {
+			VStack(alignment: .leading, spacing: 16) {
+				header
+				featureGrid
+				PremiumPurchaseActions()
+			}
+			.padding(.vertical, 8)
 		}
-		.padding(.vertical, 16)
-		.padding(.horizontal, 24)
-		.glassEffect(in: .rect(cornerRadius: 24.0))
 	}
 
 	private var header: some View {
-		HStack(spacing: 16) {
-			Image(systemName: "lock.rectangle.stack.fill")
-				.font(.title2)
-				.foregroundStyle(.orange)
+		VStack(alignment: .leading, spacing: 6) {
+			Text(PremiumConfiguration.paywallTitle)
+				.font(.title3.weight(.semibold))
 
-			VStack(alignment: .leading, spacing: 4) {
-				Text(PremiumConfiguration.paywallTitle)
-				.font(.headline)
-
-				Text(PremiumConfiguration.paywallSubtitle)
+			Text(PremiumConfiguration.paywallSubtitle)
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
-			}
-
-			Spacer()
+				.fixedSize(horizontal: false, vertical: true)
 		}
 	}
 
-	private var lockedBody: some View {
-		VStack(alignment: .leading, spacing: 16) {
-			LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-				ForEach(PremiumConfiguration.premiumFeatureNames, id: \.self) { feature in
-					Label(feature, systemImage: "widget.small")
-						.font(.subheadline)
-						.frame(maxWidth: .infinity, alignment: .leading)
+	private var featureGrid: some View {
+		LazyVGrid(
+			columns: featureColumns,
+			alignment: .leading,
+			spacing: 10
+		) {
+			ForEach(PremiumConfiguration.premiumFeatures, id: \.self) { feature in
+				Label {
+					Text(feature.name)
+				} icon: {
+					Image(systemName: feature.systemImage)
+						.foregroundStyle(.tint)
 				}
+				.font(.subheadline)
+				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-
-			PremiumPurchaseActions()
 		}
+		.accessibilityElement(children: .combine)
 	}
 }
 
-struct PremiumFeatureGate<Content: View>: View {
+struct PremiumGatedSection<Content: View>: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
 
-	let message: String
+	let title: String
+	let footer: String?
 	@ViewBuilder var content: Content
 
-	var body: some View {
-		ZStack {
-			content
-				.blur(radius: purchaseManager.isPremiumUnlocked ? 0 : 4)
-				.overlay {
-					if !purchaseManager.isPremiumUnlocked {
-						Color.black.opacity(0.08)
-					}
-				}
-				.allowsHitTesting(purchaseManager.isPremiumUnlocked)
-
-			if !purchaseManager.isPremiumUnlocked {
-				PremiumFeatureGateOverlay(message: message)
-			}
-		}
-		.clipShape(.rect(cornerRadius: 24.0))
+	init(_ title: String, footer: String? = nil, @ViewBuilder content: () -> Content) {
+		self.title = title
+		self.footer = footer
+		self.content = content()
 	}
-}
-
-private struct PremiumFeatureGateOverlay: View {
-	let message: String
 
 	var body: some View {
-		ZStack {
-			Rectangle()
-				.fill(.regularMaterial)
-
-			VStack(spacing: 12) {
-				Image(systemName: "lock.fill")
-					.font(.system(size: 26, weight: .semibold))
-					.foregroundStyle(.orange)
-
-				Text(PremiumConfiguration.paywallTitle)
-					.font(.headline)
-
-				Text(message)
-					.font(.subheadline)
-					.foregroundStyle(.secondary)
-					.multilineTextAlignment(.center)
-
-				PremiumPurchaseActions()
+		if purchaseManager.isPremiumUnlocked {
+			Section {
+				content
+			} header: {
+				Text(title)
+			} footer: {
+				if let footer {
+					Text(footer)
+				}
 			}
-			.padding(.horizontal, 20)
-			.padding(.vertical, 18)
 		}
 	}
 }
 
 private struct PremiumPurchaseActions: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View {
-		VStack(spacing: 10) {
+		VStack(spacing: 12) {
 			Button {
 				Task {
 					await purchaseManager.purchaseUnlock()
@@ -128,28 +109,42 @@ private struct PremiumPurchaseActions: View {
 						.font(.headline)
 				}
 				.frame(maxWidth: .infinity)
-				.padding(.vertical, 10)
 			}
 			.buttonStyle(.glassProminent)
+			.controlSize(.large)
 			.disabled(purchaseManager.isBusy)
 
-			Button(PremiumConfiguration.restorePurchasesTitle) {
+			Button {
 				Task {
 					await purchaseManager.restorePurchases()
 				}
+			} label: {
+				Text(PremiumConfiguration.restorePurchasesTitle)
+					.font(.subheadline.weight(.semibold))
+					.frame(maxWidth: .infinity, minHeight: 44)
+					.contentShape(.rect)
 			}
-			.font(.footnote.weight(.semibold))
+			.buttonStyle(.borderless)
 			.disabled(purchaseManager.isBusy)
 
 			if purchaseManager.isLoadingProducts && purchaseManager.priceText == nil {
 				Text("Fetching current price…")
 					.font(.caption)
 					.foregroundStyle(.secondary)
+					.frame(maxWidth: .infinity)
 			}
 
 			if let statusMessage = purchaseManager.statusMessage {
 				StatusMessageBanner(statusMessage: statusMessage)
+					.transition(.opacity)
 			}
+		}
+		.animation(reduceMotion ? nil : .smooth, value: purchaseManager.statusMessage)
+		.sensoryFeedback(.success, trigger: purchaseManager.isPremiumUnlocked) { _, isUnlocked in
+			isUnlocked
+		}
+		.sensoryFeedback(.error, trigger: purchaseManager.statusMessage) { _, message in
+			message?.tone == .error
 		}
 	}
 
@@ -166,28 +161,25 @@ private struct StatusMessageBanner: View {
 	let statusMessage: PurchaseStatusMessage
 
 	var body: some View {
-		HStack(alignment: .center, spacing: 10) {
-			Image(systemName: iconName)
-				.font(.subheadline.weight(.semibold))
-				.foregroundStyle(color)
-
+		Label {
 			Text(statusMessage.text)
-				.font(.caption)
+				.font(.footnote)
 				.foregroundStyle(.primary)
-				.multilineTextAlignment(.leading)
-
-			Spacer(minLength: 0)
+				.fixedSize(horizontal: false, vertical: true)
+		} icon: {
+			Image(systemName: iconName)
+				.foregroundStyle(color)
 		}
 		.padding(.horizontal, 12)
 		.padding(.vertical, 10)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.background(backgroundColor, in: .rect(cornerRadius: 14.0))
+		.background(color.opacity(0.12), in: .rect(cornerRadius: 12))
 	}
 
 	private var iconName: String {
 		switch statusMessage.tone {
 		case .info:
-			return "clock.badge"
+			return "clock"
 		case .error:
 			return "exclamationmark.triangle.fill"
 		}
@@ -201,27 +193,22 @@ private struct StatusMessageBanner: View {
 			return .red
 		}
 	}
-
-	private var backgroundColor: Color {
-		switch statusMessage.tone {
-		case .info:
-			return .secondary.opacity(0.12)
-		case .error:
-			return .red.opacity(0.12)
-		}
-	}
 }
 
 #if DEBUG
-#Preview("Locked") {
-	PremiumUnlockCard()
-		.padding()
+	#Preview("Locked") {
+		Form {
+			PremiumUnlockSection()
+		}
 		.environment(PurchaseManager.previewLocked)
-}
+	}
 
-#Preview("Unlocked") {
-	PremiumUnlockCard()
-		.padding()
+	#Preview("Unlocked") {
+		Form {
+			PremiumGatedSection("Weather", footer: "Footer") {
+				Text("Location")
+			}
+		}
 		.environment(PurchaseManager.previewUnlocked)
-}
+	}
 #endif

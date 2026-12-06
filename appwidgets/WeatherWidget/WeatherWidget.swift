@@ -14,7 +14,7 @@ struct WeatherWidget: Widget {
 	var body: some WidgetConfiguration {
 		StaticConfiguration(kind: kind, provider: WeatherTimelineProvider()) { entry in
 			WeatherWidgetView(entry: entry)
-				.alwaysWhiteWidgetStyle()
+				.smplWidgetStyle()
 		}
 		.configurationDisplayName("smpl.weather")
 		.description("A simple widget which displays the current weather and temperature")

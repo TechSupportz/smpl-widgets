@@ -140,9 +140,8 @@ struct EventTimelineProvider: AppIntentTimelineProvider {
 
 		case .notDetermined:
 			let entry = EventEntry(date: currentDate, events: [], authState: authState)
-			// Check again in 15 minutes in case user grants permission
-			let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: currentDate)
-				?? currentDate.addingTimeInterval(900)
+			let nextUpdate = Calendar.current.date(byAdding: .hour, value: 1, to: currentDate)
+				?? currentDate.addingTimeInterval(3600)
 			return Timeline(entries: [entry], policy: .after(nextUpdate))
 
 		case .denied, .restricted:
@@ -176,14 +175,28 @@ struct EventTimelineProvider: AppIntentTimelineProvider {
 			calendars: calendars
 		)
 
-		let ekEvents = eventStore.events(matching: predicate)
-		return ekEvents.map { WidgetEvent(from: $0) }
+		return eventStore.events(matching: predicate)
+			.filter(Self.isAttending)
+			.map { WidgetEvent(from: $0) }
+	}
+
+	private static func isAttending(_ event: EKEvent) -> Bool {
+		guard event.status != .canceled else {
+			return false
+		}
+
+		let declinedByCurrentUser =
+			event.attendees?.contains { attendee in
+				attendee.isCurrentUser && attendee.participantStatus == .declined
+			} ?? false
+
+		return !declinedByCurrentUser
 	}
 
 	private static func eventWindowDays(for family: WidgetFamily) -> Int {
 		switch family {
 		case .systemSmall:
-			return 1
+			return 2
 		case .systemLarge:
 			return 30
 		default:

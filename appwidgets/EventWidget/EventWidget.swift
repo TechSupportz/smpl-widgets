@@ -18,7 +18,7 @@ struct EventWidget: Widget {
 			provider: EventTimelineProvider()
 		) { entry in
 			EventWidgetView(entry: entry)
-				.alwaysWhiteWidgetStyle()
+				.smplWidgetStyle()
 		}
 		.configurationDisplayName("smpl.events")
 		.description(

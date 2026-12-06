@@ -12,19 +12,18 @@ import WidgetKit
 private struct PremiumOverlayPreviewEntry: TimelineEntry {
 	let date: Date
 	let isLocked: Bool
-	let priceText: String?
 }
 
 private struct PremiumOverlayPreviewProvider: TimelineProvider {
 	func placeholder(in context: Context) -> PremiumOverlayPreviewEntry {
-		PremiumOverlayPreviewEntry(date: .now, isLocked: true, priceText: "$4.99")
+		PremiumOverlayPreviewEntry(date: .now, isLocked: true)
 	}
 
 	func getSnapshot(
 		in context: Context,
 		completion: @escaping @Sendable (PremiumOverlayPreviewEntry) -> Void
 	) {
-		completion(PremiumOverlayPreviewEntry(date: .now, isLocked: true, priceText: "$4.99"))
+		completion(PremiumOverlayPreviewEntry(date: .now, isLocked: true))
 	}
 
 	func getTimeline(
@@ -47,7 +46,7 @@ private struct PremiumOverlayPreviewWidgetView: View {
 				.font(.system(size: 100, weight: .bold, design: .rounded))
 				.foregroundStyle(.white)
 		}
-		.premiumLockedWidgetStyle(isLocked: entry.isLocked, priceText: entry.priceText)
+		.premiumLockedWidgetStyle(isLocked: entry.isLocked)
 		.containerBackground(.white, for: .widget)
 	}
 }
@@ -68,21 +67,15 @@ private struct PremiumOverlayPreviewWidget: Widget {
 	}
 }
 
-#Preview("Locked - with price", as: .systemSmall) {
+#Preview("Locked", as: .systemSmall) {
 	PremiumOverlayPreviewWidget()
 } timeline: {
-	PremiumOverlayPreviewEntry(date: .now, isLocked: true, priceText: "$4.99")
-}
-
-#Preview("Locked - no price", as: .systemSmall) {
-	PremiumOverlayPreviewWidget()
-} timeline: {
-	PremiumOverlayPreviewEntry(date: .now, isLocked: true, priceText: nil)
+	PremiumOverlayPreviewEntry(date: .now, isLocked: true)
 }
 
 #Preview("Unlocked", as: .systemSmall) {
 	PremiumOverlayPreviewWidget()
 } timeline: {
-	PremiumOverlayPreviewEntry(date: .now, isLocked: false, priceText: "$4.99")
+	PremiumOverlayPreviewEntry(date: .now, isLocked: false)
 }
 #endif

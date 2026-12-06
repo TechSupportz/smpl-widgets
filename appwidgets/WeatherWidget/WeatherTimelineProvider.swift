@@ -18,12 +18,14 @@ struct WeatherTimelineProvider: TimelineProvider {
 	/// Fixed fetch hours: 6am, 10am, 2pm, 6pm, 10pm
 	private let fetchHours = [6, 10, 14, 18, 22]
 
-	private let dummyWeatherEntry = WeatherEntry(
-		date: Date(),
-		condition: "cloudy",
-		temperature: Measurement<UnitTemperature>(value: 25.0, unit: .celsius),
-		symbol: "cloud.sun.fill"
-	)
+	private var dummyWeatherEntry: WeatherEntry {
+		WeatherEntry(
+			date: Date(),
+			condition: "cloudy",
+			temperature: Measurement<UnitTemperature>(value: 25.0, unit: .celsius),
+			symbol: "cloud.sun.fill"
+		)
+	}
 
 	func placeholder(in context: Context) -> WeatherEntry {
 		PremiumConfiguration.isUnlocked ? dummyWeatherEntry : lockedPreviewEntry
@@ -62,28 +64,28 @@ struct WeatherTimelineProvider: TimelineProvider {
 
 		Task {
 			let currentDate = Date()
-			let weatherService = WeatherService()
 
 			do {
 				let userLocation = try await LocationFetcher.shared.getLocation()
-				logger.info(
-					"📍 Location fetched: \(userLocation.coordinate.latitude), \(userLocation.coordinate.longitude)"
-				)
+				logger.info("Location fetched")
 
-				let weather = try await weatherService.weather(for: userLocation)
-				logger.info("✅ Weather hourly forecast fetched successfully.")
+				let hourlyForecast = try await WeatherService.shared.weather(
+					for: userLocation,
+					including: .hourly
+				)
+				logger.info("Weather hourly forecast fetched")
 
 				let entries = generateTimelineEntries(
-					from: weather.hourlyForecast,
+					from: hourlyForecast,
 					currentDate: currentDate
 				)
 
 				let nextFetchTime = calculateNextFetchTime(from: currentDate)
-				logger.info("📅 Next fetch scheduled for: \(nextFetchTime)")
+				logger.info("Next fetch scheduled for: \(nextFetchTime)")
 
 				completion(Timeline(entries: entries, policy: .after(nextFetchTime)))
 			} catch {
-				logger.error("❌ Failed to fetch weather: \(error.localizedDescription)")
+				logger.error("Failed to fetch weather: \(error.localizedDescription)")
 				let locationError = isLocationError(error)
 				let retryMinutes = locationError ? 60 : 15
 				let errorUpdateDate = calendar.date(
@@ -141,7 +143,7 @@ struct WeatherTimelineProvider: TimelineProvider {
 		currentDate: Date
 	) -> [WeatherEntry] {
 		let hoursToGenerate = calculateHoursUntilNextFetch(from: currentDate)
-		logger.info("📊 Generating \(hoursToGenerate) timeline entries")
+		logger.info("Generating \(hoursToGenerate) timeline entries")
 
 		var entries: [WeatherEntry] = []
 
@@ -158,7 +160,7 @@ struct WeatherTimelineProvider: TimelineProvider {
 			let immediateEntry = WeatherEntry(
 				date: currentDate,
 				condition: currentHourWeather.condition.description,
-				temperature: currentHourWeather.apparentTemperature,
+				temperature: currentHourWeather.temperature,
 				symbol: currentHourWeather.symbolName
 			)
 			entries.append(immediateEntry)
@@ -196,12 +198,12 @@ struct WeatherTimelineProvider: TimelineProvider {
 				let entry = WeatherEntry(
 					date: displayTime,
 					condition: hourWeather.condition.description,
-					temperature: hourWeather.apparentTemperature,
+					temperature: hourWeather.temperature,
 					symbol: hourWeather.symbolName
 				)
 				entries.append(entry)
 				logger.debug(
-					"📝 Entry: \(displayTime) -> \(hourWeather.condition.description) \(hourWeather.apparentTemperature)"
+					"Entry: \(displayTime) -> \(hourWeather.condition.description)"
 				)
 			}
 		}

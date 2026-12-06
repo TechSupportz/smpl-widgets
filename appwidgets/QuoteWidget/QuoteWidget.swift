@@ -18,7 +18,7 @@ struct QuoteWidget: Widget {
 			provider: QuoteTimelineProvider()
 		) { entry in
 			QuoteWidgetView(entry: entry)
-				.alwaysWhiteWidgetStyle()
+				.smplWidgetStyle()
 		}
 		.configurationDisplayName("smpl.quote")
 		.description("A simple quote widget you can edit with your own text.")

@@ -6,29 +6,43 @@
 //
 
 import SwiftUI
-import CoreLocation
 import Combine
+import CoreLocation
+import WidgetKit
 
-class LocationService: NSObject, ObservableObject, CLLocationManagerDelegate {
+final class LocationService: NSObject, ObservableObject, CLLocationManagerDelegate {
 	private let locationManager = CLLocationManager()
 	@Published var authorizationStatus: CLAuthorizationStatus?
-	
+
 	override init() {
 		super.init()
 		locationManager.delegate = self
-		locationManager.desiredAccuracy = kCLLocationAccuracyBest
+		locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
 		authorizationStatus = locationManager.authorizationStatus
 	}
-	
+
 	func requestPermission() {
 		locationManager.requestWhenInUseAuthorization()
 	}
-	
+
 	func refreshAuthorizationStatus() {
-		authorizationStatus = locationManager.authorizationStatus
+		updateAuthorizationStatus(locationManager.authorizationStatus)
 	}
-	
+
 	func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-		authorizationStatus = manager.authorizationStatus
+		updateAuthorizationStatus(manager.authorizationStatus)
+	}
+
+	private func updateAuthorizationStatus(_ newStatus: CLAuthorizationStatus) {
+		guard authorizationStatus != newStatus else {
+			return
+		}
+
+		let hadStatus = authorizationStatus != nil
+		authorizationStatus = newStatus
+
+		if hadStatus {
+			WidgetCenter.shared.reloadTimelines(ofKind: "WeatherWidget")
+		}
 	}
 }

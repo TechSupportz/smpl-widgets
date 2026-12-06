@@ -15,6 +15,7 @@ struct ImageEntry: TimelineEntry {
 	let tintImage: Bool
 	let isPlaceholder: Bool
 	let isLocked: Bool
+	let displayName: String?
 
 	init(
 		date: Date,
@@ -22,7 +23,8 @@ struct ImageEntry: TimelineEntry {
 		hasSavedImages: Bool = false,
 		tintImage: Bool = false,
 		isPlaceholder: Bool = false,
-		isLocked: Bool = false
+		isLocked: Bool = false,
+		displayName: String? = nil
 	) {
 		self.date = date
 		self.imageData = imageData
@@ -30,5 +32,6 @@ struct ImageEntry: TimelineEntry {
 		self.tintImage = tintImage
 		self.isPlaceholder = isPlaceholder
 		self.isLocked = isLocked
+		self.displayName = displayName
 	}
 }

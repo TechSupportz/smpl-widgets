@@ -10,6 +10,7 @@ import WidgetKit
 
 struct CountdownWidgetView: View {
 	@Environment(\.colorScheme) private var colorScheme
+	@Environment(\.widgetRenderingMode) private var renderingMode
 
 	let entry: CountdownEntry
 
@@ -63,7 +64,7 @@ struct CountdownWidgetView: View {
 				.fontWidth(.compressed)
 				.foregroundStyle(.primary)
 				.lineLimit(1)
-				.minimumScaleFactor(0.42)
+				.minimumScaleFactor(0.22)
 				.frame(maxWidth: .infinity, maxHeight: .infinity)
 				.offset(y: 2)
 				.contentTransition(.numericText())
@@ -71,7 +72,7 @@ struct CountdownWidgetView: View {
 			HStack(alignment: .bottom) {
 				CountdownProgressView(
 					progress: progress,
-					accent: entry.accent.color(for: colorScheme)
+					accent: entry.accent.color(for: colorScheme, renderingMode: renderingMode)
 				)
 				.frame(width: 24, height: 24)
 				.offset(y: 2)
@@ -113,6 +114,7 @@ struct CountdownWidgetView: View {
 private struct CountdownProgressView: View {
 	let progress: Double
 	let accent: Color
+	@Environment(\.widgetRenderingMode) private var renderingMode
 
 	var body: some View {
 		ZStack {
@@ -120,10 +122,11 @@ private struct CountdownProgressView: View {
 				.fill(accent)
 				.blur(radius: 2)
 				.clipShape(.circle)
+				.widgetAccentable()
 
 			Circle()
-				.fill(.secondary.opacity(0.12))
-			.overlay {
+				.fill(.secondary.opacity(renderingMode == .fullColor ? 0.12 : 0.24))
+				.overlay {
 					Circle()
 						.stroke(.primary.opacity(0.08), lineWidth: 0.5)
 				}
@@ -165,7 +168,7 @@ private struct CountdownSector: Shape {
 }
 
 extension CountdownAccent {
-	fileprivate func color(for colorScheme: ColorScheme) -> Color {
+	fileprivate func color(for colorScheme: ColorScheme, renderingMode: WidgetRenderingMode) -> Color {
 		switch self {
 		case .red: .red
 		case .orange: .orange
@@ -179,7 +182,7 @@ extension CountdownAccent {
 		case .purple: .purple
 		case .pink: .pink
 		case .brown: .brown
-		case .monochrome: colorScheme == .dark ? .white : .black
+		case .monochrome: renderingMode != .fullColor || colorScheme == .dark ? .white : .black
 		}
 	}
 }

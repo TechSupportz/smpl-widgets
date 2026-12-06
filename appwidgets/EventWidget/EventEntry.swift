@@ -44,7 +44,9 @@ struct WidgetEvent: Identifiable {
 	let calendarColor: Color
 
 	init(from ekEvent: EKEvent) {
-		self.id = ekEvent.eventIdentifier ?? ekEvent.calendarItemIdentifier
+		let baseIdentifier = ekEvent.eventIdentifier ?? ekEvent.calendarItemIdentifier
+		let occurrenceStamp = Int(ekEvent.startDate.timeIntervalSinceReferenceDate)
+		self.id = "\(baseIdentifier)-\(occurrenceStamp)"
 		self.title = ekEvent.title ?? "Untitled Event"
 		self.startDate = ekEvent.startDate
 		self.endDate = ekEvent.endDate

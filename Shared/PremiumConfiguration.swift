@@ -9,36 +9,31 @@ import Foundation
 
 enum PremiumConfiguration {
 	static let productID = "unlockWidgets"
-	static let productDisplayName = "Unlock All Widgets"
 
 	static let paywallTitle = "Unlock all widgets"
 	static let paywallSubtitle =
-		"Minimal Calendar and Countdown are included free. One purchase unlocks everything else"
-	static let unlockedTitle = "You're all set"
-	static let unlockedSubtitle =
-		"All widgets are yours. Add them to your home screen anytime."
+		"Calendar, Countdown and the Control Centre date are free. One purchase unlocks the rest, forever."
 
 	static let widgetOverlayTitle = "Unlock all widgets"
 	static let restorePurchasesTitle = "Restore Purchase"
 
-	static let purchaseSuccessMessage = "All widgets unlocked."
 	static let purchasePendingMessage = "Purchase submitted — widgets will unlock once it clears."
 	static let restoreMissingMessage = "No purchase found for this Apple Account."
 	static let unavailableMessage = "Purchase is not available right now. Try again later."
-	static let purchaseFailedMessage = "Something went wrong. Your card was not charged."
+	static let purchaseFailedMessage = "Couldn't confirm your purchase. Try Restore Purchase."
+	static let networkErrorMessage = "Check your internet connection and try again."
 	static let restoreFailedMessage = "Couldn't restore your purchase. Try again."
 	static let verificationFailedMessage = "Purchase verification failed. Contact support if this persists."
 
 	static let paywallSectionID = "premiumAccess"
 	static let paywallURL = URL(string: "smplwidgets://premium")!
 
-	static let freeWidgetName = "Minimal Calendar"
-	static let premiumFeatureNames = [
-		"Month Calendar",
-		"Events",
-		"Weather",
-		"Quote",
-		"Image",
+	static let premiumFeatures: [PremiumFeature] = [
+		PremiumFeature(name: "Month Calendar", systemImage: "calendar"),
+		PremiumFeature(name: "Events", systemImage: "list.bullet.rectangle"),
+		PremiumFeature(name: "Weather", systemImage: "cloud.sun"),
+		PremiumFeature(name: "Quote", systemImage: "quote.opening"),
+		PremiumFeature(name: "Image", systemImage: "photo"),
 	]
 
 	static let premiumWidgetKinds: Set<String> = [
@@ -50,7 +45,11 @@ enum PremiumConfiguration {
 	]
 
 	static var isUnlocked: Bool {
-		SharedSettings.shared.isPremiumUnlocked
+		#if UNLOCK_ALL
+			true
+		#else
+			SharedSettings.shared.isPremiumUnlocked
+		#endif
 	}
 
 	static var sharedPriceText: String? {
@@ -64,6 +63,11 @@ enum PremiumConfiguration {
 
 		return "Unlock all widgets for \(priceText)"
 	}
+}
+
+struct PremiumFeature: Hashable {
+	let name: String
+	let systemImage: String
 }
 
 private extension String {

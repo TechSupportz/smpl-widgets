@@ -14,7 +14,10 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 	typealias Intent = ImageSlotConfigurationIntent
 
 	private let storage = ImageWidgetStorage.shared
-	private let premiumPreviewImageData = UIImage(named: "ImagePreview")?.pngData()
+
+	private var premiumPreviewImageData: Data? {
+		UIImage(named: "ImagePreview")?.jpegData(compressionQuality: 0.85)
+	}
 
 	func placeholder(in context: Context) -> ImageEntry {
 		premiumPreviewEntry(
@@ -69,12 +72,13 @@ struct ImageTimelineProvider: AppIntentTimelineProvider {
 		}
 
 		return ImageEntry(
-				date: date,
-				imageData: imageData,
-				hasSavedImages: hasSavedImages,
-				tintImage: configuration.tintImageEnabled
-			)
-		}
+			date: date,
+			imageData: imageData,
+			hasSavedImages: hasSavedImages,
+			tintImage: configuration.tintImageEnabled,
+			displayName: configuration.imageSlot?.displayName
+		)
+	}
 
 	private func premiumPreviewEntry(
 		tintImage: Bool,

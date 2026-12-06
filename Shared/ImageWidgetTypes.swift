@@ -14,6 +14,10 @@ struct CropRect: Codable, Hashable {
 	let height: CGFloat
 
 	static func defaultCrop(imageSize: CGSize, maskAspect: CGFloat) -> CropRect {
+		guard imageSize.width > 0, imageSize.height > 0, maskAspect > 0 else {
+			return CropRect(x: 0, y: 0, width: 1, height: 1)
+		}
+
 		let imageAspect = imageSize.width / imageSize.height
 
 		if imageAspect > maskAspect {

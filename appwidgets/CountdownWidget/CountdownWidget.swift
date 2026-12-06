@@ -18,7 +18,7 @@ struct CountdownWidget: Widget {
 			provider: CountdownTimelineProvider()
 		) { entry in
 			CountdownWidgetView(entry: entry)
-				.containerBackground(.background, for: .widget)
+				.smplWidgetStyle()
 		}
 		.configurationDisplayName("smpl.countdown")
 			.description("Count down to something worth waiting for. Dates use DDMMYYYY.")

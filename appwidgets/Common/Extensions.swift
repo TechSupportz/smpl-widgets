@@ -25,8 +25,8 @@ extension Date {
 // MARK: - View Extensions
 
 extension View {
-	/// Applies the standard widget styling with user-selected color scheme preference
-	func alwaysWhiteWidgetStyle() -> some View {
+	/// Applies the user's widget appearance preference while the widget shows its own background.
+	func smplWidgetStyle() -> some View {
 		let colorScheme = SharedSettings.shared.widgetColorScheme
 
 		return
@@ -54,13 +54,14 @@ extension View {
 }
 
 private struct _ColorSchemeApplier<Content: View>: View {
-	@Environment(\.showsWidgetContainerBackground) var showsBackground
+	@Environment(\.showsWidgetContainerBackground) private var showsBackground
+	@Environment(\.widgetRenderingMode) private var renderingMode
 	let scheme: WidgetColorScheme
 	let content: Content
-	
+
 	var body: some View {
 		Group {
-			if !showsBackground {
+			if !showsBackground || renderingMode != .fullColor {
 				content
 			} else {
 				switch scheme {

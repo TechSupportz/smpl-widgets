@@ -34,6 +34,9 @@ final class PurchaseManager {
 	@ObservationIgnored private var unlockProduct: Product?
 	@ObservationIgnored private var hasStarted = false
 	@ObservationIgnored private var transactionUpdatesTask: Task<Void, Never>?
+	@ObservationIgnored private var entitlementSyncWorker: Task<Void, Never>?
+	@ObservationIgnored private var needsEntitlementScan = false
+	@ObservationIgnored private var verifiedUnlockGeneration = 0
 
 	init() {
 		transactionUpdatesTask = observeTransactionUpdates()
@@ -48,7 +51,7 @@ final class PurchaseManager {
 	}
 
 	var isBusy: Bool {
-		isLoadingProducts || isSyncingEntitlements || isPurchasing || isRestoring
+		isPurchasing || isRestoring
 	}
 
 	func start() async {
@@ -92,6 +95,7 @@ final class PurchaseManager {
 			switch purchaseResult {
 			case .success(let verificationResult):
 				let transaction = try Self.verifiedTransaction(from: verificationResult)
+				applyVerifiedTransaction(transaction)
 				await transaction.finish()
 				await syncEntitlements()
 				statusMessage = isPremiumUnlocked
@@ -142,6 +146,8 @@ final class PurchaseManager {
 					tone: .info
 				)
 			}
+		} catch StoreKitError.userCancelled {
+			return
 		} catch {
 			statusMessage = PurchaseStatusMessage(
 				text: Self.message(for: error, fallback: PremiumConfiguration.restoreFailedMessage),
@@ -176,39 +182,74 @@ final class PurchaseManager {
 		}
 	}
 
+	/// Runs a fresh entitlement scan that starts after this call, coalescing concurrent callers
+	/// into a single worker so scans never overlap.
 	private func syncEntitlements() async {
-		guard !isSyncingEntitlements else {
+		needsEntitlementScan = true
+
+		if let worker = entitlementSyncWorker {
+			await worker.value
 			return
 		}
 
-		isSyncingEntitlements = true
-		defer {
+		let worker = Task {
+			isSyncingEntitlements = true
+			while needsEntitlementScan {
+				needsEntitlementScan = false
+				await scanEntitlements()
+			}
 			isSyncingEntitlements = false
+			entitlementSyncWorker = nil
 		}
+		entitlementSyncWorker = worker
+		await worker.value
+	}
 
+	private func scanEntitlements() async {
+		let generationAtStart = verifiedUnlockGeneration
 		var hasUnlock = false
 
 		for await entitlement in Transaction.currentEntitlements {
-			do {
-				let transaction = try Self.verifiedTransaction(from: entitlement)
-
-				if transaction.productID == PremiumConfiguration.productID,
-					transaction.revocationDate == nil
-				{
-					hasUnlock = true
-				}
-			} catch {
+			guard let transaction = try? Self.verifiedTransaction(from: entitlement) else {
 				continue
 			}
+
+			if Self.grantsUnlock(transaction) {
+				hasUnlock = true
+			}
+		}
+
+		if !hasUnlock && generationAtStart != verifiedUnlockGeneration {
+			return
 		}
 
 		persistUnlockState(hasUnlock)
 	}
 
+	private func applyVerifiedTransaction(_ transaction: Transaction) {
+		guard Self.grantsUnlock(transaction) else {
+			return
+		}
+
+		verifiedUnlockGeneration += 1
+		persistUnlockState(true)
+	}
+
+	private static func grantsUnlock(_ transaction: Transaction) -> Bool {
+		transaction.productID == PremiumConfiguration.productID && transaction.revocationDate == nil
+	}
+
 	private func persistUnlockState(_ isUnlocked: Bool) {
+		#if UNLOCK_ALL
+			let isUnlocked = true
+		#endif
 		let previousValue = isPremiumUnlocked
 		isPremiumUnlocked = isUnlocked
 		SharedSettings.shared.isPremiumUnlocked = isUnlocked
+
+		if isUnlocked {
+			statusMessage = nil
+		}
 
 		if previousValue != isUnlocked {
 			WidgetCenter.shared.reloadAllTimelines()
@@ -228,13 +269,12 @@ final class PurchaseManager {
 	private func observeTransactionUpdates() -> Task<Void, Never> {
 		Task(priority: .background) { [weak self] in
 			for await update in Transaction.updates {
-				do {
-					let transaction = try Self.verifiedTransaction(from: update)
-					await transaction.finish()
-				} catch {
+				guard let transaction = try? Self.verifiedTransaction(from: update) else {
 					continue
 				}
 
+				self?.applyVerifiedTransaction(transaction)
+				await transaction.finish()
 				await self?.syncEntitlements()
 			}
 		}
@@ -252,11 +292,31 @@ final class PurchaseManager {
 	}
 
 	private static func message(for error: Error, fallback: String) -> String {
-		let localizedDescription = error.localizedDescription.trimmingCharacters(
-			in: .whitespacesAndNewlines
-		)
+		if error is VerificationResult<Transaction>.VerificationError {
+			return PremiumConfiguration.verificationFailedMessage
+		}
 
-		return localizedDescription.isEmpty ? fallback : localizedDescription
+		if let storeKitError = error as? StoreKitError {
+			switch storeKitError {
+			case .networkError:
+				return PremiumConfiguration.networkErrorMessage
+			case .notAvailableInStorefront:
+				return PremiumConfiguration.unavailableMessage
+			default:
+				return fallback
+			}
+		}
+
+		if let purchaseError = error as? Product.PurchaseError {
+			switch purchaseError {
+			case .productUnavailable, .purchaseNotAllowed:
+				return PremiumConfiguration.unavailableMessage
+			default:
+				return fallback
+			}
+		}
+
+		return fallback
 	}
 }
 

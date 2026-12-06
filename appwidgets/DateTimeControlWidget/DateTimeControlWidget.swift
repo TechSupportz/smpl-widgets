@@ -13,29 +13,39 @@ struct DateTimeControlWidget: ControlWidget {
 	let kind: String = "DateTimeControlWidget"
 
 	var body: some ControlWidgetConfiguration {
-		StaticControlConfiguration(kind: kind) {
+		StaticControlConfiguration(kind: kind, provider: DateTimeControlValueProvider()) { currentDate in
 			ControlWidgetButton(action: DateTimeControlIntent()) {
 				Label {
 					VStack {
-						Text(.now, format: .dateTime.day().month(.defaultDigits).year(.twoDigits))
-						Text(.now, format: .dateTime.weekday(.wide))
+						Text(currentDate, format: .dateTime.day().month(.defaultDigits).year(.twoDigits))
+						Text(currentDate, format: .dateTime.weekday(.wide))
 					}
 				} icon: {
 					Image(systemName: "calendar.circle.fill")
 				}
 			}
 		}
-		.displayName("smpl.time")
-		.description("Displays the current date and time.")
+		.displayName("smpl.date")
+		.description("Shows today's date. Tap to open Calendar.")
+	}
+}
+
+private struct DateTimeControlValueProvider: ControlValueProvider {
+	var previewValue: Date { .now }
+
+	func currentValue() async throws -> Date {
+		.now
 	}
 }
 
 struct DateTimeControlIntent: AppIntent {
-	static var title: LocalizedStringResource = "Show Date and Time"
-	static var description = IntentDescription(
-		"Displays the current date and time in Control Center.")
+	static var title: LocalizedStringResource = "Open Calendar"
+	static var description = IntentDescription("Opens Calendar to today.")
 
 	func perform() async throws -> some IntentResult {
-		.result(opensIntent: OpenURLIntent(URL(string: "smplwidgets://calendar")!))
+		guard let url = URL(string: "smplwidgets://calendar") else {
+			throw URLError(.badURL)
+		}
+		return .result(opensIntent: OpenURLIntent(url))
 	}
 }

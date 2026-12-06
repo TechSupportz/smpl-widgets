@@ -67,6 +67,8 @@ struct QuoteWidgetView: View {
 				.frame(height: quoteMarkSize)
 				.foregroundStyle(.secondary)
 				.padding(.bottom, 6)
+				.widgetAccentable()
+				.accessibilityHidden(true)
 
 			Text(entry.quote)
 				.font(.system(size: quoteTextSize))
@@ -93,6 +95,7 @@ struct QuoteWidgetView: View {
 			Image(systemName: "quote.bubble.fill")
 				.font(.system(size: 32))
 				.foregroundStyle(.tertiary)
+				.accessibilityHidden(true)
 
 			Text("Press and hold to\nedit this widget")
 				.font(.system(size: 14, weight: .regular))
@@ -102,5 +105,6 @@ struct QuoteWidgetView: View {
 			Spacer()
 		}
 		.frame(maxWidth: .infinity)
+		.accessibilityElement(children: .combine)
 	}
 }

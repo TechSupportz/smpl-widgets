@@ -17,7 +17,7 @@ class LocationFetcher: NSObject, CLLocationManagerDelegate {
 	private var continuations: [CheckedContinuation<CLLocation, Error>] = []
 	private var isRequestingLocation = false
 
-	private let locationTimeoutSeconds: UInt64 = 10
+	private let locationTimeoutSeconds: Double = 10
 	private let cachedLocationMaxAge: TimeInterval = 1800  // 30 minutes for fresh cache
 	private let fallbackLocationMaxAge: TimeInterval = 18000  // 5 hours for error fallback
 	
@@ -85,32 +85,55 @@ class LocationFetcher: NSObject, CLLocationManagerDelegate {
 	}
 
 	private func withTimeout() async throws -> CLLocation {
-		try await withThrowingTaskGroup(of: CLLocation.self) { group in
-			group.addTask {
-				try await self.requestLocationAsync()
+		let timeoutTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(self?.locationTimeoutSeconds ?? 10))
+			guard !Task.isCancelled else {
+				return
 			}
-
-			group.addTask {
-				try await Task.sleep(nanoseconds: self.locationTimeoutSeconds * 1_000_000_000)
-				let timeoutError = CLError(.locationUnknown)
-				await self.failPendingRequests(with: timeoutError)
-				throw timeoutError
-			}
-
-			guard let result = try await group.next() else {
-				throw CLError(.locationUnknown)
-			}
-			group.cancelAll()
-			return result
+			self?.timeOutPendingRequests()
 		}
+		defer {
+			timeoutTask.cancel()
+		}
+
+		return try await requestLocationAsync()
 	}
 
-	private func failPendingRequests(with error: Error) {
+	private func timeOutPendingRequests() {
 		guard !continuations.isEmpty else {
 			return
 		}
 
 		logger.warning("Location request timed out after \(self.locationTimeoutSeconds)s")
+		resumeWithFallback(orFailWith: CLError(.locationUnknown))
+	}
+
+	private func resumeWithFallback(orFailWith error: Error) {
+		switch manager.authorizationStatus {
+		case .authorizedAlways, .authorizedWhenInUse:
+			break
+		default:
+			resumeAllContinuations(with: .failure(CLError(.denied)))
+			return
+		}
+
+		if let lastLocation = manager.location,
+			lastLocation.timestamp.timeIntervalSinceNow > -fallbackLocationMaxAge
+		{
+			logger.info("Using fallback cached location")
+			savePersistedLocation(lastLocation)
+			resumeAllContinuations(with: .success(lastLocation))
+			return
+		}
+
+		if let persistedLocation = loadPersistedLocation(),
+			persistedLocation.age < fallbackLocationMaxAge
+		{
+			logger.info("Using fallback persisted location")
+			resumeAllContinuations(with: .success(persistedLocation.toCLLocation()))
+			return
+		}
+
 		resumeAllContinuations(with: .failure(error))
 	}
 
@@ -152,9 +175,11 @@ class LocationFetcher: NSObject, CLLocationManagerDelegate {
 	) {
 		Task { @MainActor in
 			if let location = locations.last {
-				logger.info("Location received: \(location.coordinate.latitude), \(location.coordinate.longitude)")
+				logger.info("Location received")
 				savePersistedLocation(location)
 				resumeAllContinuations(with: .success(location))
+			} else {
+				resumeWithFallback(orFailWith: CLError(.locationUnknown))
 			}
 		}
 	}
@@ -162,30 +187,7 @@ class LocationFetcher: NSObject, CLLocationManagerDelegate {
 	nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
 		Task { @MainActor in
 			logger.error("Location request failed: \(error.localizedDescription)")
-
-			// First try in-memory cache
-			if let lastLocation = manager.location,
-				lastLocation.timestamp.timeIntervalSinceNow > -fallbackLocationMaxAge
-			{
-				logger.info(
-					"Using fallback cached location (age: \(-lastLocation.timestamp.timeIntervalSinceNow)s)"
-				)
-				savePersistedLocation(lastLocation)
-				resumeAllContinuations(with: .success(lastLocation))
-				return
-			}
-			
-			// Then try persistent cache
-			if let persistedLocation = loadPersistedLocation(),
-				persistedLocation.age < fallbackLocationMaxAge
-			{
-				logger.info("Using fallback persisted location (age: \(persistedLocation.age)s)")
-				resumeAllContinuations(with: .success(persistedLocation.toCLLocation()))
-				return
-			}
-			
-			// No valid cache available
-			resumeAllContinuations(with: .failure(error))
+			resumeWithFallback(orFailWith: error)
 		}
 	}
 }

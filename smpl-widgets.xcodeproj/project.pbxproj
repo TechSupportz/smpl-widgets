@@ -505,7 +505,7 @@
 				DEVELOPMENT_TEAM = Q5UAL6TUVS;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = appwidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = appwidgets;
+				INFOPLIST_KEY_CFBundleDisplayName = "smpl. widgets";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -536,7 +536,7 @@
 				DEVELOPMENT_TEAM = Q5UAL6TUVS;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = appwidgets/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = appwidgets;
+				INFOPLIST_KEY_CFBundleDisplayName = "smpl. widgets";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

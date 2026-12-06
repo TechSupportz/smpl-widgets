@@ -22,7 +22,7 @@ struct MinimalCalendarWidgetView: View {
 				.font(.system(size: 22))
 				.fontDesign(.monospaced)
 				.padding(.vertical, -4)
-				.foregroundStyle(Color.gray)
+				.foregroundStyle(.secondary)
 				.frame(
 					maxWidth: .infinity,
 					minHeight: 22,
@@ -38,6 +38,8 @@ struct MinimalCalendarWidgetView: View {
 				.padding(.vertical, -34)
 				.padding(.leading, -2)
 				.contentTransition(.numericText())
+				.lineLimit(1)
+				.minimumScaleFactor(0.6)
 			Spacer()
 			LazyVGrid(
 				columns: Array(repeating: GridItem(.fixed(6.5), spacing: 2), count: 3),
@@ -46,8 +48,9 @@ struct MinimalCalendarWidgetView: View {
 			) {
 				ForEach(1...7, id: \.self) { dayNumber in
 					Circle()
-						.fill(dayNumber == 7 ? .red : .gray)
-						.opacity(dayNumber <= currentDayNumber ? 1 : 0.2)
+						.fill(dayNumber == 7 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+						.opacity(dayNumber <= currentDayNumber ? 1 : 0.25)
+						.widgetAccentable(dayNumber == 7)
 				}
 			}
 			.frame(
@@ -60,6 +63,8 @@ struct MinimalCalendarWidgetView: View {
 		.frame(
 			maxWidth: .infinity,
 		)
+		.accessibilityElement(children: .ignore)
+		.accessibilityLabel(entry.date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
 		.widgetURL(URL(string: "smplwidgets://calendar"))
 	}
 }

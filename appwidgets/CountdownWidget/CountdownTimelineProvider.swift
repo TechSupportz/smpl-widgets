@@ -29,10 +29,17 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
 		in context: Context
 	) async -> Timeline<CountdownEntry> {
 		let currentDate = Date()
-		let entry = entry(for: configuration, at: currentDate)
-		let policy = reloadPolicy(for: entry.state, currentDate: currentDate)
+		let currentEntry = entry(for: configuration, at: currentDate)
 
-		return Timeline(entries: [entry], policy: policy)
+		switch currentEntry.state {
+		case .unconfigured, .invalid(.endBeforeStart):
+			return Timeline(entries: [currentEntry], policy: .never)
+		case .configured(_, let remainingDays, _) where remainingDays == 0:
+			return Timeline(entries: [currentEntry], policy: .never)
+		case .invalid(.futureStartDate), .configured:
+			let nextDayEntry = entry(for: configuration, at: currentDate.startOfNextDay)
+			return Timeline(entries: [currentEntry, nextDayEntry], policy: .atEnd)
+		}
 	}
 
 	private func entry(
@@ -52,19 +59,5 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
 			state: state,
 			accent: configuration.resolvedAccent
 		)
-	}
-
-	private func reloadPolicy(
-		for state: CountdownState,
-		currentDate: Date
-	) -> TimelineReloadPolicy {
-		switch state {
-		case .unconfigured, .invalid(.endBeforeStart):
-			.never
-		case .invalid(.futureStartDate):
-			.after(currentDate.startOfNextDay)
-		case .configured(_, let remainingDays, _):
-			remainingDays == 0 ? .never : .after(currentDate.startOfNextDay)
-		}
 	}
 }

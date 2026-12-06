@@ -23,6 +23,10 @@ struct EventWidgetView: View {
 		let allDayEvents: [WidgetEvent]
 		let timedSections: [EventSectionData]
 
+		var fittedEventIDs: Set<String> {
+			Set(allDayEvents.map(\.id) + timedSections.flatMap { $0.events.map(\.id) })
+		}
+
 		var fittedEventCount: Int {
 			allDayEvents.count + timedSections.reduce(0) { $0 + $1.events.count }
 		}
@@ -68,12 +72,12 @@ struct EventWidgetView: View {
 		}
 	}
 
-	private var widgetURL: URL {
+	private var widgetURL: URL? {
 		if entry.isLocked {
 			return PremiumConfiguration.paywallURL
 		}
 
-		return URL(string: entry.isAuthorized ? "smplwidgets://events" : "smplwidgets://permissions")!
+		return URL(string: entry.isAuthorized ? "smplwidgets://events" : "smplwidgets://permissions/events")
 	}
 
 	// MARK: - Small Layout
@@ -168,9 +172,8 @@ struct EventWidgetView: View {
 	}
 
 	private func largeRightColumn(height: CGFloat) -> some View {
-		let overflowEvents = Array(
-			entry.todayDisplayableEvents.dropFirst(fittingLargeTodayLayout(in: height).fittedEventCount)
-		)
+		let shownIDs = fittingLargeTodayLayout(in: height).fittedEventIDs
+		let overflowEvents = entry.todayDisplayableEvents.filter { !shownIDs.contains($0.id) }
 		return upcomingEventsColumn(height: height, overflowEvents: overflowEvents)
 	}
 
@@ -266,7 +269,7 @@ struct EventWidgetView: View {
 				.frame(height: sectionHeaderHeight, alignment: .leading)
 
 			Rectangle()
-				.fill(Color.gray.opacity(0.4))
+				.fill(.secondary.opacity(0.4))
 				.frame(height: 1)
 		}
 	}
@@ -480,6 +483,7 @@ struct EventWidgetView: View {
 				.fill(event.pillColor(at: entry.date))
 				.frame(width: 4)
 				.frame(maxHeight: .infinity)
+				.widgetAccentable()
 
 			VStack(alignment: .leading, spacing: 2) {
 				Text(event.title)
@@ -495,7 +499,8 @@ struct EventWidgetView: View {
 								Image(systemName: eventSecondaryIcon(for: event))
 								Text(secondaryText)
 									.font(.system(size: 12))
-									.fixedSize(horizontal: true, vertical: false)
+									.lineLimit(1)
+									.minimumScaleFactor(0.75)
 							}
 							.frame(height: LayoutMetrics.metadataLineHeight, alignment: .leading)
 						}
@@ -516,6 +521,7 @@ struct EventWidgetView: View {
 			}
 			.padding(.vertical, eventRowVerticalPadding(for: event))
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+			.privacySensitive()
 		}
 		.frame(height: rowHeight(for: event), alignment: .top)
 		.background {
@@ -627,6 +633,7 @@ struct EventWidgetView: View {
 			Image(systemName: "exclamationmark.triangle")
 				.font(.system(size: 12))
 				.foregroundStyle(.orange)
+				.widgetAccentable()
 		} else if let count = bottomBarCount {
 			Text(String(format: "%02d", count))
 				.font(.system(size: 12, weight: .regular, design: .monospaced))

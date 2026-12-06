@@ -17,7 +17,7 @@ struct MinimalCalendarWidget: Widget {
 			provider: MinimalCalendarTimelineProvider()
 		) { entry in
 			MinimalCalendarWidgetView(entry: entry)
-				.alwaysWhiteWidgetStyle()
+				.smplWidgetStyle()
 		}
 		.configurationDisplayName("smpl.calendar")
 		.description("A simple widget which displays the current day, month and date.")

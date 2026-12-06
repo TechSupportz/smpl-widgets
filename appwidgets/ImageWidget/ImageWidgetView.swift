@@ -13,11 +13,15 @@ import WidgetKit
 struct ImageWidgetView: View {
 	@Environment(\.widgetFamily) private var family
 	@Environment(\.redactionReasons) private var redactionReasons
+	@Environment(\.showsWidgetContainerBackground) private var showsBackground
 
 	let entry: ImageEntry
 
-	let insetPadding: CGFloat = 10
-	let imageCornerRadius: CGFloat = 20
+	private let insetPadding: CGFloat = 10
+
+	private var frameInset: CGFloat {
+		showsBackground ? insetPadding : 0
+	}
 
 	private var isPlaceholder: Bool {
 		redactionReasons.contains(.placeholder) || entry.isPlaceholder
@@ -42,10 +46,9 @@ struct ImageWidgetView: View {
 	}
 
 	private var placeholderView: some View {
-		imageFrameContent {
-			RoundedRectangle(cornerRadius: imageCornerRadius, style: .continuous)
-				.fill(.tertiary.opacity(0.18))
-		}
+		ContainerRelativeShape()
+			.fill(.tertiary.opacity(0.18))
+			.padding(frameInset)
 	}
 
 	private func imageContent(_ image: Image) -> some View {
@@ -55,26 +58,21 @@ struct ImageWidgetView: View {
 				.widgetAccentedRenderingMode(entry.tintImage ? .accentedDesaturated : .fullColor)
 				.scaledToFill()
 		}
+		.accessibilityElement()
+		.accessibilityLabel(entry.displayName ?? "Saved photo")
+		.accessibilityAddTraits(.isImage)
 	}
 
 	private func imageFrameContent<Content: View>(
 		@ViewBuilder content: @escaping () -> Content
 	) -> some View {
 		GeometryReader { proxy in
-			let imageFrameSize = CGSize(
-				width: max(proxy.size.width - (insetPadding * 2), 0),
-				height: max(proxy.size.height - (insetPadding * 2), 0)
-			)
-
 			content()
-				.frame(
-					width: imageFrameSize.width,
-					height: imageFrameSize.height
-				)
+				.frame(width: proxy.size.width, height: proxy.size.height)
 				.clipped()
-				.clipShape(.rect(cornerRadius: imageCornerRadius))
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
+		.clipShape(ContainerRelativeShape())
+		.padding(frameInset)
 	}
 
 	private var emptyStateView: some View {
@@ -83,6 +81,7 @@ struct ImageWidgetView: View {
 				  ? "photo.on.rectangle.angled.fill" : "photo.badge.plus.fill")
 				.font(.system(size: 32, weight: .medium))
 				.foregroundStyle(.tertiary)
+				.accessibilityHidden(true)
 
 			Text(
 				entry.hasSavedImages
@@ -92,7 +91,9 @@ struct ImageWidgetView: View {
 			.multilineTextAlignment(.center)
 			.foregroundStyle(.secondary)
 		}
+		.padding(16)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.accessibilityElement(children: .combine)
 	}
 
 	private var widgetImage: Image? {

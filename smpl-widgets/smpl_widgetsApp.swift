@@ -24,7 +24,6 @@ struct smpl_widgetsApp: App {
 
 	init() {
 		registerBackgroundTask()
-		scheduleBackgroundRefresh()
 	}
 
 	var body: some Scene {
@@ -62,7 +61,9 @@ struct smpl_widgetsApp: App {
 					case "permissions":
 						systemURL = nil
 						isRedirecting = false
-						deepLinkTarget = nil
+						deepLinkTarget =
+							url.lastPathComponent == "events"
+							? ContentView.eventsSectionID : ContentView.weatherSectionID
 					case "premium":
 						systemURL = nil
 						isRedirecting = false
@@ -78,8 +79,9 @@ struct smpl_widgetsApp: App {
 						logger.warning("Unknown destination: \(destination)")
 					}
 
-					if let systemURL = systemURL {
-						UIApplication.shared.open(systemURL) { _ in
+					if let systemURL {
+						Task { @MainActor in
+							_ = await UIApplication.shared.open(systemURL)
 							isRedirecting = false
 						}
 					}
@@ -120,13 +122,11 @@ struct smpl_widgetsApp: App {
 			task.setTaskCompleted(success: false)
 		}
 
-		// Reload widget
 		WidgetCenter.shared.reloadTimelines(ofKind: "EventWidget")
+		ControlCenter.shared.reloadAllControls()
 		SharedSettings.shared.lastBackgroundRefreshDate = Date()
 
 		task.setTaskCompleted(success: true)
-
-		// Schedule next refresh
 		scheduleBackgroundRefresh()
 	}
 
@@ -139,7 +139,7 @@ struct smpl_widgetsApp: App {
 		do {
 			try BGTaskScheduler.shared.submit(request)
 		} catch {
-			logger.error("❌ Failed to schedule background refresh: \(error)")
+			logger.error("Failed to schedule background refresh: \(error)")
 		}
 	}
 }
