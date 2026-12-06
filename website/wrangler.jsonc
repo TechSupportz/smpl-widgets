@@ -8,6 +8,7 @@
 	},
 	"routes": [
 		{ "pattern": "smpl.tnitish.com/privacy-policy*", "zone_name": "tnitish.com" },
+		{ "pattern": "smpl.tnitish.com/support*", "zone_name": "tnitish.com" },
 		{ "pattern": "smpl.tnitish.com/app-icon.png", "zone_name": "tnitish.com" }
 	],
 	"workers_dev": false
