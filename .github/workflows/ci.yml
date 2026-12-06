@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+jobs:
+  lint-build-test:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint changed Swift sources and tests
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            ./scripts/lint.sh --changed "origin/${{ github.base_ref }}"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            ./scripts/lint.sh --changed HEAD~1
+          else
+            ./scripts/lint.sh smpl-widgetsTests
+          fi
+
+      - name: Select iOS Simulator
+        id: sim
+        run: |
+          UDID="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      print(d["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test
+        run: |
+          xcodebuild test \
+            -project smpl-widgets.xcodeproj \
+            -scheme smpl-widgets \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO

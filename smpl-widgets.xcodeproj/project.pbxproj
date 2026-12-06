@@ -12,6 +12,9 @@
 		7EA1FA952EC347F700460DD6 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EA1FA942EC347F700460DD6 /* WidgetKit.framework */; };
 		7EA1FA972EC347F700460DD6 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EA1FA962EC347F700460DD6 /* SwiftUI.framework */; };
 		7EA1FAA62EC347FA00460DD6 /* appwidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 7EA1FA922EC347F700460DD6 /* appwidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7ET000012F0000010000000C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7E9900102F10000100000002 /* AppIntents.framework */; };
+		7ET000012F0000010000000D /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EA1FA962EC347F700460DD6 /* SwiftUI.framework */; };
+		7ET000012F0000010000000E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7EA1FA942EC347F700460DD6 /* WidgetKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +50,7 @@
 		7EA1FA942EC347F700460DD6 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		7EA1FA962EC347F700460DD6 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		7EC654BE2F0E415D0040B2F0 /* appwidgetsExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = appwidgetsExtension.entitlements; sourceTree = "<group>"; };
+		7ET000012F00000100000001 /* smpl-widgetsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "smpl-widgetsTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -78,6 +82,23 @@
 			);
 			target = 7EA1FA7F2EC347D000460DD6 /* smpl-widgets */;
 		};
+		7ET000012F00000100000003 /* Exceptions for "Shared" folder in "smpl-widgetsTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				smpl.storekit,
+			);
+			target = 7ET000012F00000100000008 /* smpl-widgetsTests */;
+		};
+		7ET000012F00000100000004 /* Exceptions for "appwidgets" folder in "smpl-widgetsTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Assets.xcassets,
+				Info.plist,
+				PrivacyInfo.xcprivacy,
+				appwidgetsBundle.swift,
+			);
+			target = 7ET000012F00000100000008 /* smpl-widgetsTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -86,6 +107,7 @@
 			exceptions = (
 				7E9900027E9900027E990002 /* Exceptions for "Shared" folder in "smpl-widgets" target */,
 				7E9900037E9900037E990003 /* Exceptions for "Shared" folder in "appwidgetsExtension" target */,
+				7ET000012F00000100000003 /* Exceptions for "Shared" folder in "smpl-widgetsTests" target */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -102,8 +124,14 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				7EA1FAA72EC347FA00460DD6 /* Exceptions for "appwidgets" folder in "appwidgetsExtension" target */,
+				7ET000012F00000100000004 /* Exceptions for "appwidgets" folder in "smpl-widgetsTests" target */,
 			);
 			path = appwidgets;
+			sourceTree = "<group>";
+		};
+		7ET000012F00000100000002 /* smpl-widgetsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "smpl-widgetsTests";
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -127,6 +155,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7ET000012F00000100000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7ET000012F0000010000000C /* AppIntents.framework in Frameworks */,
+				7ET000012F0000010000000D /* SwiftUI.framework in Frameworks */,
+				7ET000012F0000010000000E /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -138,6 +176,7 @@
 				7E12DE882F03F19D00CB7D58 /* smpl-widgets.entitlements */,
 				7EA1FA822EC347D000460DD6 /* smpl-widgets */,
 				7EA1FA982EC347F700460DD6 /* appwidgets */,
+				7ET000012F00000100000002 /* smpl-widgetsTests */,
 				7EA1FA932EC347F700460DD6 /* Frameworks */,
 				7EA1FA812EC347D000460DD6 /* Products */,
 			);
@@ -148,6 +187,7 @@
 			children = (
 				7EA1FA802EC347D000460DD6 /* smpl-widgets.app */,
 				7EA1FA922EC347F700460DD6 /* appwidgetsExtension.appex */,
+				7ET000012F00000100000001 /* smpl-widgetsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -214,6 +254,30 @@
 			productReference = 7EA1FA922EC347F700460DD6 /* appwidgetsExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		7ET000012F00000100000008 /* smpl-widgetsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7ET000012F00000100000009 /* Build configuration list for PBXNativeTarget "smpl-widgetsTests" */;
+			buildPhases = (
+				7ET000012F00000100000005 /* Sources */,
+				7ET000012F00000100000006 /* Frameworks */,
+				7ET000012F00000100000007 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				7E9900017E9900017E990001 /* Shared */,
+				7EA1FA982EC347F700460DD6 /* appwidgets */,
+				7ET000012F00000100000002 /* smpl-widgetsTests */,
+			);
+			name = "smpl-widgetsTests";
+			packageProductDependencies = (
+			);
+			productName = "smpl-widgetsTests";
+			productReference = 7ET000012F00000100000001 /* smpl-widgetsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -228,6 +292,9 @@
 						CreatedOnToolsVersion = 26.1;
 					};
 					7EA1FA912EC347F700460DD6 = {
+						CreatedOnToolsVersion = 26.1;
+					};
+					7ET000012F00000100000008 = {
 						CreatedOnToolsVersion = 26.1;
 					};
 				};
@@ -248,6 +315,7 @@
 			targets = (
 				7EA1FA7F2EC347D000460DD6 /* smpl-widgets */,
 				7EA1FA912EC347F700460DD6 /* appwidgetsExtension */,
+				7ET000012F00000100000008 /* smpl-widgetsTests */,
 			);
 		};
 /* End PBXProject section */
@@ -267,6 +335,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7ET000012F00000100000007 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -278,6 +353,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		7EA1FA8E2EC347F700460DD6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7ET000012F00000100000005 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -556,6 +638,42 @@
 			};
 			name = Release;
 		};
+		7ET000012F0000010000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = Q5UAL6TUVS;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tnitish.smpl-widgetsTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7ET000012F0000010000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 5;
+				DEVELOPMENT_TEAM = Q5UAL6TUVS;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.tnitish.smpl-widgetsTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -582,6 +700,15 @@
 			buildConfigurations = (
 				7EA1FAA92EC347FA00460DD6 /* Debug */,
 				7EA1FAAA2EC347FA00460DD6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7ET000012F00000100000009 /* Build configuration list for PBXNativeTarget "smpl-widgetsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7ET000012F0000010000000A /* Debug */,
+				7ET000012F0000010000000B /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
