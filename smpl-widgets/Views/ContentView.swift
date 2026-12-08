@@ -72,6 +72,7 @@ struct ContentView: View {
 						creatorURL: creatorURL
 					)
 				}
+				.modifier(ReadableFormWidth())
 				.contentMargins(.top, 0, for: .scrollContent)
 				.navigationBarTitleDisplayMode(.inline)
 				.onScrollGeometryChange(for: Bool.self) { geometry in
@@ -558,7 +559,7 @@ private struct AppHeader: View {
 	@ScaledMetric(relativeTo: .largeTitle) private var glyphSize = 25
 
 	var body: some View {
-		HStack(alignment: .firstTextBaseline, spacing: 8) {
+		HStack(alignment: .center, spacing: 8) {
 			Image("IconGlyph")
 				.resizable()
 				.scaledToFit()
@@ -640,6 +641,31 @@ private enum WidgetSettingsPage: String, CaseIterable, Identifiable, Hashable {
 	}
 }
 
+private struct ReadableFormWidth: ViewModifier {
+	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
+	@State private var containerWidth: CGFloat = 0
+
+	private let maxReadableWidth: CGFloat = 640
+
+	private var horizontalMargin: CGFloat? {
+		guard horizontalSizeClass == .regular, containerWidth > maxReadableWidth else {
+			return nil
+		}
+
+		return (containerWidth - maxReadableWidth) / 2
+	}
+
+	func body(content: Content) -> some View {
+		content
+			.onGeometryChange(for: CGFloat.self) { proxy in
+				proxy.size.width
+			} action: { _, width in
+				containerWidth = width
+			}
+			.contentMargins(.horizontal, horizontalMargin, for: .scrollContent)
+	}
+}
+
 private struct WidgetPageForm<Content: View>: View {
 	let page: WidgetSettingsPage
 	@ViewBuilder var content: Content
@@ -655,6 +681,7 @@ private struct WidgetPageForm<Content: View>: View {
 
 			content
 		}
+		.modifier(ReadableFormWidth())
 		.navigationTitle(page.title)
 		.navigationBarTitleDisplayMode(.inline)
 		.onScrollGeometryChange(for: Bool.self) { geometry in
