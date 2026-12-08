@@ -38,6 +38,7 @@ struct ContentView: View {
 	private let premiumAccessSectionID = PremiumConfiguration.paywallSectionID
 	private let privacyPolicyURL = URL(string: "https://smpl.tnitish.com/privacy-policy/")!
 	private let supportURL = URL(string: "https://smpl.tnitish.com/support/")!
+	private let creatorURL = URL(string: "https://tnitish.com")!
 
 	init(deepLinkTarget: Binding<String?> = .constant(nil)) {
 		_deepLinkTarget = deepLinkTarget
@@ -67,7 +68,8 @@ struct ContentView: View {
 
 					AppInformationSection(
 						privacyPolicyURL: privacyPolicyURL,
-						supportURL: supportURL
+						supportURL: supportURL,
+						creatorURL: creatorURL
 					)
 				}
 				.contentMargins(.top, 0, for: .scrollContent)
@@ -841,6 +843,8 @@ private struct WeatherAttributionSection: View {
 private struct AppInformationSection: View {
 	let privacyPolicyURL: URL
 	let supportURL: URL
+	let creatorURL: URL
+	@ScaledMetric(relativeTo: .body) private var badgeSize = 29
 
 	private var versionText: String {
 		let info = Bundle.main.infoDictionary
@@ -864,6 +868,19 @@ private struct AppInformationSection: View {
 					Text("Privacy Policy")
 				} icon: {
 					RowIconBadge(systemImage: "hand.raised.fill", color: .gray)
+				}
+			}
+
+			ExternalLinkRow(destination: creatorURL) {
+				Label {
+					Text("built by nitish.")
+				} icon: {
+					Image("NitishMark")
+						.resizable()
+						.scaledToFit()
+						.frame(width: badgeSize * 0.72, height: badgeSize * 0.72)
+						.frame(width: badgeSize, height: badgeSize)
+						.accessibilityHidden(true)
 				}
 			}
 		} footer: {
