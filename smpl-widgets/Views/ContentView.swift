@@ -62,7 +62,7 @@ struct ContentView: View {
 							.id(premiumAccessSectionID)
 					}
 
-					appearanceSection
+					generalSection
 					widgetsSection
 
 					AppInformationSection(
@@ -87,14 +87,6 @@ struct ContentView: View {
 								value: isHeaderHidden
 							)
 							.accessibilityHidden(!isHeaderHidden)
-					}
-					ToolbarItem(placement: .topBarTrailing) {
-						Button(
-							"Refresh Widgets",
-							systemImage: "arrow.clockwise",
-							action: reloadWidgets
-						)
-						.sensoryFeedback(.success, trigger: refreshCount)
 					}
 				}
 				.navigationDestination(for: WidgetSettingsPage.self) { page in
@@ -156,9 +148,9 @@ struct ContentView: View {
 		}
 	}
 
-	// MARK: - Appearance
+	// MARK: - General
 
-	private var appearanceSection: some View {
+	private var generalSection: some View {
 		Section {
 			Picker(selection: $sharedSettings.widgetColorScheme) {
 				ForEach(WidgetColorScheme.allCases, id: \.self) { scheme in
@@ -176,6 +168,14 @@ struct ContentView: View {
 			.tint(.secondary)
 			.sensoryFeedback(.selection, trigger: sharedSettings.widgetColorScheme)
 
+			Button(action: reloadWidgets) {
+				HStack(alignment: .center, spacing: 10) {
+					Image(systemName: "arrow.clockwise")
+					Text("Reload Widgets")
+				}
+			}
+			.sensoryFeedback(.success, trigger: refreshCount)
+
 			#if DEBUG
 				Toggle(isOn: $sharedSettings.isMockDataEnabled) {
 					Label {
@@ -185,6 +185,8 @@ struct ContentView: View {
 					}
 				}
 			#endif
+		} header: {
+			Text("General")
 		}
 	}
 
