@@ -289,6 +289,8 @@ struct ContentView: View {
 			} footer: {
 				Text("Your location is only used to get the weather.")
 			}
+
+			WeatherAttributionSection()
 		}
 	}
 
@@ -780,9 +782,7 @@ private enum ImageImportError {
 
 // MARK: - About
 
-private struct AppInformationSection: View {
-	let privacyPolicyURL: URL
-	let supportURL: URL
+private struct WeatherAttributionSection: View {
 	@Environment(\.colorScheme) private var colorScheme
 	@State private var weatherAttribution: WeatherAttribution?
 
@@ -797,31 +797,8 @@ private struct AppInformationSection: View {
 			: weatherAttribution.combinedMarkLightURL
 	}
 
-	private var versionText: String {
-		let info = Bundle.main.infoDictionary
-		let version = info?["CFBundleShortVersionString"] as? String ?? "–"
-		let build = info?["CFBundleVersion"] as? String ?? "–"
-		return "Version \(version) (\(build))"
-	}
-
 	var body: some View {
 		Section {
-			ExternalLinkRow(destination: supportURL) {
-				Label {
-					Text("Support")
-				} icon: {
-					RowIconBadge(systemImage: "questionmark.circle.fill", color: .gray)
-				}
-			}
-
-			ExternalLinkRow(destination: privacyPolicyURL) {
-				Label {
-					Text("Privacy Policy")
-				} icon: {
-					RowIconBadge(systemImage: "hand.raised.fill", color: .gray)
-				}
-			}
-
 			if let weatherAttribution {
 				ExternalLinkRow(destination: weatherAttribution.legalPageURL) {
 					HStack {
@@ -854,13 +831,45 @@ private struct AppInformationSection: View {
 					}
 				}
 			}
+		}
+		.task {
+			weatherAttribution = try? await WeatherService.shared.attribution
+		}
+	}
+}
+
+private struct AppInformationSection: View {
+	let privacyPolicyURL: URL
+	let supportURL: URL
+
+	private var versionText: String {
+		let info = Bundle.main.infoDictionary
+		let version = info?["CFBundleShortVersionString"] as? String ?? "–"
+		let build = info?["CFBundleVersion"] as? String ?? "–"
+		return "Version \(version) (\(build))"
+	}
+
+	var body: some View {
+		Section {
+			ExternalLinkRow(destination: supportURL) {
+				Label {
+					Text("Support")
+				} icon: {
+					RowIconBadge(systemImage: "questionmark.circle.fill", color: .gray)
+				}
+			}
+
+			ExternalLinkRow(destination: privacyPolicyURL) {
+				Label {
+					Text("Privacy Policy")
+				} icon: {
+					RowIconBadge(systemImage: "hand.raised.fill", color: .gray)
+				}
+			}
 		} footer: {
 			Text(versionText)
 				.frame(maxWidth: .infinity)
 				.padding(.top, 16)
-		}
-		.task {
-			weatherAttribution = try? await WeatherService.shared.attribution
 		}
 	}
 }
