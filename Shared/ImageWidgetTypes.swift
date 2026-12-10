@@ -52,3 +52,20 @@ struct ImageSlotMetadata: Codable, Identifiable, Hashable {
 	var cropSquare: CropRect?
 	var cropWide: CropRect?
 }
+
+extension ImageSlotMetadata {
+	static let maxDisplayNameLength = 80
+
+	static func clampedDisplayName(_ name: String) -> String {
+		String(name.prefix(maxDisplayNameLength))
+	}
+
+	static func normalizedDisplayName(_ name: String) -> String? {
+		let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else {
+			return nil
+		}
+
+		return clampedDisplayName(trimmed)
+	}
+}

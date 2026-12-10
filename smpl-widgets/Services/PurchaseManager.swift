@@ -40,6 +40,9 @@ final class PurchaseManager {
 
 	init() {
 		transactionUpdatesTask = observeTransactionUpdates()
+		#if DEBUG
+			applyDebugScenario()
+		#endif
 	}
 
 	deinit {
@@ -64,6 +67,11 @@ final class PurchaseManager {
 	}
 
 	func refresh() async {
+		#if DEBUG
+			if DebugDataScenario.current != nil || DebugDataScenario.premiumOverride != nil {
+				return
+			}
+		#endif
 		await loadProductsIfNeeded(force: unlockProduct == nil)
 		await syncEntitlements()
 	}
@@ -98,7 +106,8 @@ final class PurchaseManager {
 				applyVerifiedTransaction(transaction)
 				await transaction.finish()
 				await syncEntitlements()
-				statusMessage = isPremiumUnlocked
+				statusMessage =
+					isPremiumUnlocked
 					? nil
 					: PurchaseStatusMessage(
 						text: PremiumConfiguration.verificationFailedMessage,
@@ -119,7 +128,8 @@ final class PurchaseManager {
 			}
 		} catch {
 			statusMessage = PurchaseStatusMessage(
-				text: Self.message(for: error, fallback: PremiumConfiguration.purchaseFailedMessage),
+				text: Self.message(
+					for: error, fallback: PremiumConfiguration.purchaseFailedMessage),
 				tone: .error
 			)
 		}
@@ -243,6 +253,9 @@ final class PurchaseManager {
 		#if UNLOCK_ALL
 			let isUnlocked = true
 		#endif
+		#if DEBUG
+			let isUnlocked = DebugDataScenario.premiumOverride ?? isUnlocked
+		#endif
 		let previousValue = isPremiumUnlocked
 		isPremiumUnlocked = isUnlocked
 		SharedSettings.shared.isPremiumUnlocked = isUnlocked
@@ -321,21 +334,36 @@ final class PurchaseManager {
 }
 
 #if DEBUG
-extension PurchaseManager {
-	static var previewLocked: PurchaseManager {
-		let manager = PurchaseManager()
-		manager.transactionUpdatesTask?.cancel()
-		manager.priceText = "$4.99"
-		manager.isPremiumUnlocked = false
-		return manager
-	}
+	extension PurchaseManager {
+		fileprivate func applyDebugScenario() {
+			if let premium = DebugDataScenario.premiumOverride {
+				isPremiumUnlocked = premium
+			}
 
-	static var previewUnlocked: PurchaseManager {
-		let manager = PurchaseManager()
-		manager.transactionUpdatesTask?.cancel()
-		manager.priceText = "$4.99"
-		manager.isPremiumUnlocked = true
-		return manager
+			guard let scenario = DebugDataScenario.current else {
+				return
+			}
+
+			ImageWidgetStorage.debugFixture = (scenario.imageSlots, scenario.imageData(forSlotID:))
+			priceText = scenario.priceText
+			isLoadingProducts = scenario.isLoadingProducts
+			statusMessage = scenario.purchaseStatusMessage
+		}
+
+		static var previewLocked: PurchaseManager {
+			let manager = PurchaseManager()
+			manager.transactionUpdatesTask?.cancel()
+			manager.priceText = "$4.99"
+			manager.isPremiumUnlocked = false
+			return manager
+		}
+
+		static var previewUnlocked: PurchaseManager {
+			let manager = PurchaseManager()
+			manager.transactionUpdatesTask?.cancel()
+			manager.priceText = "$4.99"
+			manager.isPremiumUnlocked = true
+			return manager
+		}
 	}
-}
 #endif

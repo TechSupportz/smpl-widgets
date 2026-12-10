@@ -50,6 +50,12 @@ struct ImageCropEditorView: View {
 				.navigationTitle(navigationTitle)
 				.navigationBarTitleDisplayMode(.inline)
 				.toolbar {
+					ToolbarItem(placement: .principal) {
+						Text(navigationTitle)
+							.font(.headline)
+							.lineLimit(1)
+							.truncationMode(.middle)
+					}
 					ToolbarItem(placement: .cancellationAction) {
 						Button("Cancel", role: .cancel) {
 							dismiss()
@@ -82,7 +88,9 @@ struct ImageCropEditorView: View {
 					tabPicker
 					cropEditor(
 						containerWidth: geometry.size.width - ImageCropEditorLayout
-							.horizontalPadding * 2)
+							.horizontalPadding * 2,
+						viewportHeight: geometry.size.height
+					)
 					controls
 					nameField
 				}
@@ -107,7 +115,7 @@ struct ImageCropEditorView: View {
 
 	// MARK: - Crop Editor Canvas
 
-	private func cropEditor(containerWidth: CGFloat) -> some View {
+	private func cropEditor(containerWidth: CGFloat, viewportHeight: CGFloat) -> some View {
 		GeometryReader { geo in
 			let containerSize = geo.size
 			let maskAspect = selectedGroup.maskAspectRatio
@@ -240,6 +248,7 @@ struct ImageCropEditorView: View {
 		.frame(
 			height: cropEditorHeight(
 				containerWidth: containerWidth,
+				viewportHeight: viewportHeight,
 				maskAspect: selectedGroup.maskAspectRatio
 			)
 		)
@@ -272,6 +281,12 @@ struct ImageCropEditorView: View {
 				.padding(.horizontal, 4)
 
 			TextField("Photo Name", text: $displayName)
+				.onChange(of: displayName) { _, newValue in
+					let clamped = ImageSlotMetadata.clampedDisplayName(newValue)
+					if clamped != newValue {
+						displayName = clamped
+					}
+				}
 				.textInputAutocapitalization(.words)
 				.submitLabel(.done)
 				.padding(.horizontal, 14)
@@ -508,14 +523,15 @@ struct ImageCropEditorView: View {
 		)
 	}
 
-	private func cropEditorHeight(containerWidth: CGFloat, maskAspect: CGFloat) -> CGFloat {
-		let safeWidth = max(0, containerWidth)
-		let targetMaskWidth = safeWidth * ImageCropEditorLayout.maskWidthRatio
-		let targetHeight = targetMaskWidth / maskAspect + ImageCropEditorLayout.verticalMaskPadding
-
-		return min(
-			ImageCropEditorLayout.maximumHeight,
-			max(ImageCropEditorLayout.minimumHeight, targetHeight)
+	private func cropEditorHeight(
+		containerWidth: CGFloat,
+		viewportHeight: CGFloat,
+		maskAspect: CGFloat
+	) -> CGFloat {
+		ImageCropEditorLayout.editorHeight(
+			containerWidth: containerWidth,
+			viewportHeight: viewportHeight,
+			maskAspect: maskAspect
 		)
 	}
 
@@ -539,6 +555,28 @@ private enum ImageCropEditorLayout {
 	static let verticalMaskPadding: CGFloat = 48
 	static let minimumHeight: CGFloat = 300
 	static let maximumHeight: CGFloat = 560
+	static let compactMinimumHeight: CGFloat = 220
+	static let reservedControlsHeight: CGFloat = 140
+
+	/// Sizes the canvas from the available width, then shrinks it so the mode picker
+	/// and Reset button stay on screen in short windows such as an unfolded landscape sheet.
+	static func editorHeight(
+		containerWidth: CGFloat,
+		viewportHeight: CGFloat,
+		maskAspect: CGFloat
+	) -> CGFloat {
+		let safeWidth = max(0, containerWidth)
+		let targetMaskWidth = safeWidth * maskWidthRatio
+		let targetHeight = targetMaskWidth / maskAspect + verticalMaskPadding
+		let widthDrivenHeight = min(maximumHeight, max(minimumHeight, targetHeight))
+
+		guard viewportHeight > 0 else {
+			return widthDrivenHeight
+		}
+
+		let viewportLimit = max(compactMinimumHeight, viewportHeight - reservedControlsHeight)
+		return min(widthDrivenHeight, viewportLimit)
+	}
 }
 
 // MARK: - Preview Helpers

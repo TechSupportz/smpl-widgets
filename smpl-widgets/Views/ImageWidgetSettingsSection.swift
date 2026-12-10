@@ -9,18 +9,16 @@ import ImageIO
 import PhotosUI
 import SwiftUI
 import UIKit
-import WidgetKit
 
 struct ImageWidgetSettingsSection: View {
 	let isSaving: Bool
 	let slots: [ImageSlotMetadata]
 
 	@Binding var selectedImageSlotItem: PhotosPickerItem?
+	@Binding var editingPayload: ImageCropEditingPayload?
 	var onDeleteSlot: (ImageSlotMetadata) -> Void
-	var onCropSaved: () -> Void
-
-	@State private var editingPayload: EditingSlotPayload?
 	@State private var slotPendingDeletion: ImageSlotMetadata?
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
 	var body: some View {
 		PremiumGatedSection {
@@ -58,16 +56,6 @@ struct ImageWidgetSettingsSection: View {
 					: "Tap a photo to adjust how it's cropped in the widget."
 			)
 		}
-		.sheet(item: $editingPayload) { payload in
-			ImageCropEditorView(
-				slot: payload.slot,
-				image: payload.image,
-				onSave: {
-					onCropSaved()
-					WidgetCenter.shared.reloadTimelines(ofKind: "ImageWidget")
-				}
-			)
-		}
 		.confirmationDialog(
 			"Delete Photo?",
 			isPresented: Binding(
@@ -97,12 +85,13 @@ struct ImageWidgetSettingsSection: View {
 				ImageSlotThumbnail(slotID: slot.id)
 
 				Text(slot.displayName)
-					.foregroundStyle(.primary)
-					.lineLimit(1)
+					.foregroundStyle(Color.primary)
+					.lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+					.truncationMode(.middle)
 					.frame(maxWidth: .infinity, alignment: .leading)
 
 				Image(systemName: "crop")
-					.foregroundStyle(.secondary)
+					.foregroundStyle(Color.secondary)
 					.accessibilityHidden(true)
 			}
 		}
@@ -126,11 +115,12 @@ struct ImageWidgetSettingsSection: View {
 			return
 		}
 
-		editingPayload = EditingSlotPayload(slot: latestSlot, image: image)
+		editingPayload = ImageCropEditingPayload(slot: latestSlot, image: image)
 	}
 }
 
-private struct EditingSlotPayload: Identifiable {
+/// Lives above the posture-dependent layout so an open crop editor survives folding.
+struct ImageCropEditingPayload: Identifiable {
 	let slot: ImageSlotMetadata
 	let image: UIImage
 
@@ -216,8 +206,8 @@ private struct ImageSlotThumbnail: View {
 				isSaving: false,
 				slots: mockSlots,
 				selectedImageSlotItem: .constant(nil),
-				onDeleteSlot: { _ in },
-				onCropSaved: {}
+				editingPayload: .constant(nil),
+				onDeleteSlot: { _ in }
 			)
 		}
 		.environment(PurchaseManager.previewUnlocked)
@@ -229,8 +219,8 @@ private struct ImageSlotThumbnail: View {
 				isSaving: true,
 				slots: [],
 				selectedImageSlotItem: .constant(nil),
-				onDeleteSlot: { _ in },
-				onCropSaved: {}
+				editingPayload: .constant(nil),
+				onDeleteSlot: { _ in }
 			)
 		}
 		.environment(PurchaseManager.previewUnlocked)

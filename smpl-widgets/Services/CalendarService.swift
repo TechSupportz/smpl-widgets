@@ -17,12 +17,8 @@ struct CalendarSelectionOption: Identifiable, Equatable {
 	let sourceTitle: String
 	let color: Color
 
-	var sourceDisplayName: String? {
-		guard !sourceTitle.isEmpty && sourceTitle != title else {
-			return nil
-		}
-
-		return sourceTitle
+	var displayTitle: String {
+		CalendarListLabeling.displayTitle(title)
 	}
 
 	init(calendar: EKCalendar) {
@@ -46,7 +42,7 @@ final class CalendarService: ObservableObject {
 	@Published var calendars: [CalendarSelectionOption] = []
 
 	init() {
-		self.authorizationStatus = EKEventStore.authorizationStatus(for: .event)
+		self.authorizationStatus = Self.currentAuthorizationStatus()
 		refreshCalendars()
 	}
 
@@ -66,7 +62,7 @@ final class CalendarService: ObservableObject {
 	/// Refresh the current authorization status
 	func refreshStatus() {
 		let previousStatus = authorizationStatus
-		let newStatus = EKEventStore.authorizationStatus(for: .event)
+		let newStatus = Self.currentAuthorizationStatus()
 		if newStatus != authorizationStatus {
 			authorizationStatus = newStatus
 		}
@@ -87,7 +83,25 @@ final class CalendarService: ObservableObject {
 		authorizationStatus == .denied || authorizationStatus == .restricted
 	}
 
+	private static func currentAuthorizationStatus() -> EKAuthorizationStatus {
+		#if DEBUG
+			if DebugDataScenario.current != nil {
+				return .fullAccess
+			}
+		#endif
+		return EKEventStore.authorizationStatus(for: .event)
+	}
+
 	func refreshCalendars() {
+		#if DEBUG
+			if let scenario = DebugDataScenario.current {
+				if calendars != scenario.calendars {
+					calendars = scenario.calendars
+				}
+				return
+			}
+		#endif
+
 		guard isAuthorized else {
 			if !calendars.isEmpty {
 				calendars = []

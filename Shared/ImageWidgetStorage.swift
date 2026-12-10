@@ -37,7 +37,20 @@ final class ImageWidgetStorage {
 		cleanupLegacyStorageIfNeeded()
 	}
 
+	#if DEBUG
+		nonisolated(unsafe) static var debugFixture:
+			(
+				slots: [ImageSlotMetadata], imageData: (String) -> Data?
+			)?
+	#endif
+
 	var allSlots: [ImageSlotMetadata] {
+		#if DEBUG
+			if let fixture = Self.debugFixture {
+				return sortedSlots(fixture.slots)
+			}
+		#endif
+
 		let storedSlots = readStoredSlots()
 
 		guard rootDirectoryURL != nil else {
@@ -60,6 +73,12 @@ final class ImageWidgetStorage {
 	}
 
 	func slot(for id: String) -> ImageSlotMetadata? {
+		#if DEBUG
+			if let fixture = Self.debugFixture {
+				return fixture.slots.first(where: { $0.id == id })
+			}
+		#endif
+
 		guard let slot = readStoredSlots().first(where: { $0.id == id }),
 			fileURL(for: slot.fileName) != nil
 		else {
@@ -70,6 +89,12 @@ final class ImageWidgetStorage {
 	}
 
 	func imageData(forSlotID id: String) -> Data? {
+		#if DEBUG
+			if let fixture = Self.debugFixture {
+				return fixture.imageData(id)
+			}
+		#endif
+
 		guard let slot = slot(for: id) else {
 			return nil
 		}
@@ -118,9 +143,8 @@ final class ImageWidgetStorage {
 		var slots = readStoredSlots()
 		guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
 
-		let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-		if !trimmed.isEmpty {
-			slots[index].displayName = trimmed
+		if let normalized = ImageSlotMetadata.normalizedDisplayName(displayName) {
+			slots[index].displayName = normalized
 		}
 		slots[index].cropSquare = square
 		slots[index].cropWide = wide
@@ -169,6 +193,13 @@ final class ImageWidgetStorage {
 	}
 
 	func deleteSlot(id: String) {
+		#if DEBUG
+			if let fixture = Self.debugFixture {
+				Self.debugFixture = (fixture.slots.filter { $0.id != id }, fixture.imageData)
+				return
+			}
+		#endif
+
 		var slots = readStoredSlots()
 		guard let index = slots.firstIndex(where: { $0.id == id }) else {
 			return

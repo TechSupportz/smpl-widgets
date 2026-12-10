@@ -10,21 +10,27 @@ import Foundation
 enum PremiumConfiguration {
 	static let productID = "unlockWidgets"
 
-	static let paywallTitle = "Unlock all widgets"
+	static let paywallTitle = String(localized: "Unlock all widgets")
 	static let paywallSubtitle =
-		"Calendar and Countdown are free. One purchase unlocks the rest."
+		String(localized: "Calendar and Countdown are free. One purchase unlocks the rest.")
 
-	static let widgetOverlayTitle = "Unlock all widgets"
-	static let restorePurchasesTitle = "Restore Purchase"
+	static let widgetOverlayTitle = String(localized: "Unlock all widgets")
+	static let restorePurchasesTitle = String(localized: "Restore Purchase")
 
-	static let purchasePendingMessage = "Purchase submitted — widgets will unlock once it clears."
-	static let restoreMissingMessage = "No purchase found for this Apple Account."
-	static let unavailableMessage = "Purchase is not available right now. Try again later."
-	static let purchaseFailedMessage = "Couldn't confirm your purchase. Try Restore Purchase."
-	static let networkErrorMessage = "Check your internet connection and try again."
-	static let restoreFailedMessage = "Couldn't restore your purchase. Try again."
+	static let purchasePendingMessage = String(
+		localized: "Purchase submitted — widgets will unlock once it clears.")
+	static let restoreMissingMessage = String(
+		localized: "No purchase found for this Apple Account.")
+	static let unavailableMessage = String(
+		localized: "Purchase is not available right now. Try again later.")
+	static let purchaseFailedMessage = String(
+		localized: "Couldn't confirm your purchase. Try Restore Purchase.")
+	static let networkErrorMessage = String(
+		localized: "Check your internet connection and try again.")
+	static let restoreFailedMessage = String(
+		localized: "Couldn't restore your purchase. Try again.")
 	static let verificationFailedMessage =
-		"Purchase verification failed. Contact support if this persists."
+		String(localized: "Purchase verification failed. Contact support if this persists.")
 
 	static let paywallSectionID = "premiumAccess"
 	static let paywallURL = URL(string: "smplwidgets://premium")!
@@ -62,7 +68,8 @@ enum PremiumConfiguration {
 			return paywallTitle
 		}
 
-		return "Unlock all widgets for \(priceText)"
+		let joinedPrice = priceText.replacingOccurrences(of: " ", with: "\u{00A0}")
+		return String(localized: "Unlock all widgets for \(joinedPrice)")
 	}
 }
 

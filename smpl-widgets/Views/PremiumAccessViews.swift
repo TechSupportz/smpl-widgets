@@ -11,9 +11,13 @@ struct PremiumUnlockSection: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
 	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-	private var featureColumns: [GridItem] {
-		let column = GridItem(.flexible(), alignment: .leading)
-		return dynamicTypeSize.isAccessibilitySize ? [column] : [column, column]
+	private var featureRows: [[PremiumFeature]] {
+		let columnCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+		let features = PremiumConfiguration.premiumFeatures
+		return stride(from: 0, to: features.count, by: columnCount)
+			.map { start in
+				Array(features[start..<min(start + columnCount, features.count)])
+			}
 	}
 
 	var body: some View {
@@ -40,20 +44,20 @@ struct PremiumUnlockSection: View {
 	}
 
 	private var featureGrid: some View {
-		LazyVGrid(
-			columns: featureColumns,
-			alignment: .leading,
-			spacing: 10
-		) {
-			ForEach(PremiumConfiguration.premiumFeatures, id: \.self) { feature in
-				Label {
-					Text(feature.name)
-				} icon: {
-					Image(systemName: feature.systemImage)
-						.foregroundStyle(.tint)
+		Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+			ForEach(featureRows, id: \.self) { row in
+				GridRow {
+					ForEach(row, id: \.self) { feature in
+						Label {
+							Text(feature.name)
+						} icon: {
+							Image(systemName: feature.systemImage)
+								.foregroundStyle(.tint)
+						}
+						.font(.subheadline)
+						.frame(maxWidth: .infinity, alignment: .leading)
+					}
 				}
-				.font(.subheadline)
-				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 		}
 		.accessibilityElement(children: .combine)
@@ -99,6 +103,7 @@ extension PremiumGatedSection where Header == EmptyView, Footer == EmptyView {
 private struct PremiumPurchaseActions: View {
 	@Environment(PurchaseManager.self) private var purchaseManager
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
 	var body: some View {
 		VStack(spacing: 12) {
@@ -119,6 +124,9 @@ private struct PremiumPurchaseActions: View {
 				.frame(maxWidth: .infinity)
 			}
 			.buttonStyle(.glassProminent)
+			.buttonBorderShape(
+				dynamicTypeSize.isAccessibilitySize ? .roundedRectangle(radius: 20) : .capsule
+			)
 			.controlSize(.large)
 			.disabled(purchaseManager.isBusy)
 
