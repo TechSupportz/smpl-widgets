@@ -32,6 +32,8 @@ final class PurchaseManager {
 	private(set) var statusMessage: PurchaseStatusMessage?
 
 	@ObservationIgnored private var unlockProduct: Product?
+	@ObservationIgnored private var productLoadTask: Task<Void, Never>?
+	@ObservationIgnored private var productLoadError: (any Error)?
 	@ObservationIgnored private var hasStarted = false
 	@ObservationIgnored private var transactionUpdatesTask: Task<Void, Never>?
 	@ObservationIgnored private var entitlementSyncWorker: Task<Void, Never>?
@@ -72,7 +74,7 @@ final class PurchaseManager {
 				return
 			}
 		#endif
-		await loadProductsIfNeeded(force: unlockProduct == nil)
+		await loadProductIfNeeded()
 		await syncEntitlements()
 	}
 
@@ -82,19 +84,21 @@ final class PurchaseManager {
 		}
 
 		statusMessage = nil
-		await loadProductsIfNeeded(force: unlockProduct == nil)
-
-		guard let unlockProduct else {
-			statusMessage = PurchaseStatusMessage(
-				text: PremiumConfiguration.unavailableMessage,
-				tone: .error
-			)
-			return
-		}
-
 		isPurchasing = true
 		defer {
 			isPurchasing = false
+		}
+
+		await loadProductIfNeeded()
+
+		guard let unlockProduct else {
+			statusMessage = PurchaseStatusMessage(
+				text: productLoadError.map {
+					Self.message(for: $0, fallback: PremiumConfiguration.unavailableMessage)
+				} ?? PremiumConfiguration.unavailableMessage,
+				tone: .error
+			)
+			return
 		}
 
 		do {
@@ -166,19 +170,30 @@ final class PurchaseManager {
 		}
 	}
 
-	private func loadProductsIfNeeded(force: Bool) async {
-		guard force || unlockProduct == nil else {
+	/// Loads the unlock product, joining a request already in flight so a purchase tapped during
+	/// launch waits for the product instead of failing as unavailable.
+	private func loadProductIfNeeded() async {
+		guard unlockProduct == nil else {
 			return
 		}
 
-		guard !isLoadingProducts else {
+		if let productLoadTask {
+			await productLoadTask.value
 			return
 		}
 
-		isLoadingProducts = true
-		defer {
+		let task = Task {
+			isLoadingProducts = true
+			await loadProduct()
 			isLoadingProducts = false
+			productLoadTask = nil
 		}
+		productLoadTask = task
+		await task.value
+	}
+
+	private func loadProduct() async {
+		productLoadError = nil
 
 		do {
 			let products = try await Product.products(for: [PremiumConfiguration.productID])
@@ -188,7 +203,7 @@ final class PurchaseManager {
 				persistPriceText(displayPrice)
 			}
 		} catch {
-			unlockProduct = nil
+			productLoadError = error
 		}
 	}
 
